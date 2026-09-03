@@ -284,6 +284,12 @@ public partial class SkiaDemoPanel : UserControl
     /// real OpenGL context and throws <see cref="OpenTK.Graphics.GraphicsContextException"/>
     /// (or DllNotFoundException / TypeInitializationException) on machines
     /// without working GL — so it must never run during XAML parsing.
+    ///
+    /// Before constructing it, OpenTK is told to use its native Windows (WGL)
+    /// backend via <see cref="SkiaBackend.PreferNativeGpuBackend"/>. Without
+    /// that, OpenTK 3.3.x defaults to its SDL2 factory, which cannot create a
+    /// shared GL context for WPF's interop window and throws "The specified
+    /// window isn't an OpenGL window" on every machine (GPU or not).
     /// Returns true when the surface was created.
     /// </summary>
     private bool TryCreateGpuSurface()
@@ -295,6 +301,8 @@ public partial class SkiaDemoPanel : UserControl
 
         try
         {
+            SkiaBackend.PreferNativeGpuBackend();
+
             SkiaSharp.Views.WPF.SKGLElement gpuSurface = new();
             gpuSurface.PaintSurface += GpuSurface_PaintSurface;
             _gpuSurface = gpuSurface;
@@ -308,9 +316,8 @@ public partial class SkiaDemoPanel : UserControl
             or System.Reflection.TargetInvocationException)
         {
             // SKGLElement's constructor creates a real GL context and throws
-            // OpenTK.Graphics.GraphicsContextException on machines with no
-            // working OpenGL (e.g. "The specified window isn't an OpenGL
-            // window"). That type derives directly from Exception — NOT from
+            // OpenTK.Graphics.GraphicsContextException when no working GL is
+            // available. That type derives directly from Exception — NOT from
             // InvalidOperationException as earlier comments assumed — so it has
             // to be listed explicitly or the whole app crashes at startup on
             // GL-less machines instead of falling back to CPU raster.

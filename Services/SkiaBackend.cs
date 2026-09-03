@@ -35,6 +35,8 @@ internal static class SkiaBackend
     private static string s_version = "unknown";
     private static SkiaRenderMode s_activeRenderMode = SkiaRenderMode.Cpu;
     private static string? s_gpuFailureReason;
+    private static bool s_openTkBackendConfigured;
+    private static bool s_nativeOpenTkBackendActive;
 
     /// <summary>
     /// The CPU view used for on-screen rendering and fallback.
@@ -165,6 +167,56 @@ internal static class SkiaBackend
         {
             s_activeRenderMode = SkiaRenderMode.Cpu;
             s_gpuFailureReason = null;
+        }
+    }
+
+    /// <summary>
+    /// Selects the OpenTK platform backend that SKGLElement (and any other
+    /// GLWpfControl-based surface) will use when it creates its GL context.
+    ///
+    /// OpenTK 3.3.x defaults to its SDL2 factory. SDL2 can only create a GL
+    /// context on a window it created itself, but GLWpfControl shares a context
+    /// with WPF's interop window, so the SDL2 path throws
+    /// "The specified window isn't an OpenGL window" on every machine — GPU or
+    /// not. Forcing <see cref="OpenTK.PlatformBackend.PreferNative"/> makes
+    /// OpenTK use the native Windows (WGL/WinFactory) path, which works with the
+    /// installed GPU driver.
+    ///
+    /// Safe to call any number of times and from any thread; only the first call
+    /// has an effect. Returns true when the native (WGL) backend is active.
+    /// Call this before constructing any SKGLElement.
+    /// </summary>
+    internal static bool PreferNativeGpuBackend()
+    {
+        lock (s_initLock)
+        {
+            if (s_openTkBackendConfigured)
+            {
+                return s_nativeOpenTkBackendActive;
+            }
+
+            s_openTkBackendConfigured = true;
+
+            try
+            {
+                OpenTK.ToolkitOptions options = new()
+                {
+                    Backend = OpenTK.PlatformBackend.PreferNative
+                };
+                OpenTK.Toolkit.Init(options);
+                s_nativeOpenTkBackendActive = true;
+                return true;
+            }
+            catch (Exception ex) when (ex is InvalidOperationException
+                or OpenTK.Graphics.GraphicsContextException
+                or DllNotFoundException
+                or TypeInitializationException)
+            {
+                // Native WGL is unavailable (no driver, headless session, etc.).
+                // Leave the toolkit unconfigured: the SKGLElement construction
+                // path catches its own failure and falls back to CPU raster.
+                return false;
+            }
         }
     }
 

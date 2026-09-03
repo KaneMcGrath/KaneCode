@@ -124,6 +124,19 @@ public sealed class SkiaBackendTests
     }
 
     [Fact]
+    public void WhenPreferNativeGpuBackendCalledTwiceThenResultIsStableAndNeverThrows()
+    {
+        // The native (WGL) OpenTK backend is required for SKGLElement: OpenTK's
+        // default SDL2 factory cannot build a shared GL context on a WPF window.
+        // The selection helper must be idempotent and must never throw, so a
+        // headless/GL-less machine still falls back to CPU instead of crashing.
+        bool first = SkiaBackend.PreferNativeGpuBackend();
+        bool second = SkiaBackend.PreferNativeGpuBackend();
+
+        Assert.Equal(first, second);
+    }
+
+    [Fact]
     public void WhenRenderToPngWithNullDrawThenThrows()
     {
         Assert.Throws<ArgumentNullException>(() => SkiaBackend.RenderToPng(64, 64, null!));
