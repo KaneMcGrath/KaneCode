@@ -630,6 +630,7 @@ ResizeMode="CanResizeWithGrip">
                                                          CanClose="False"
                                                          CanHide="True"
                                                          CanAutoHide="True"
+                                                         IsVisible="False"
                                                          ContentId="SkiaDemoPane">
                                 <controls:SkiaDemoPanel x:Name="SkiaDemoPanel" />
                             </avalonDock:LayoutAnchorable>

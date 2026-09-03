@@ -171,6 +171,16 @@ public partial class MainWindow : Window
 
         // Process command-line arguments for opening files/projects/folders
         ProcessCommandLineArgs();
+
+        // The Skia demo panel is available via View > Skia Demo but hidden by
+        // default. Hide it now (belt-and-suspenders with IsVisible="False" in
+        // the XAML) so a fresh start doesn't show it, and the menu item is what
+        // brings it back. Hiding here doesn't stop animation because the panel
+        // itself reacts to IsVisible and pauses its render loop.
+        if (SkiaDemoAnchorable.IsVisible)
+        {
+            SkiaDemoAnchorable.Hide();
+        }
     }
 
     /// <summary>
