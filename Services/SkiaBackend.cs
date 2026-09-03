@@ -3,10 +3,29 @@ using SkiaSharp;
 namespace KaneCode.Services;
 
 /// <summary>
+/// Which raster path is currently driving on-screen Skia rendering.
+/// </summary>
+internal enum SkiaRenderMode
+{
+    /// <summary>CPU raster via SKElement. Always available.</summary>
+    Cpu,
+
+    /// <summary>GPU raster via SKGLElement. Used when a GL context could be created.</summary>
+    Gpu
+}
+
+/// <summary>
 /// Central backend for all SkiaSharp rendering in KaneCode.
-/// Ensures the native libSkiaSharp library loads, exposes the backend
-/// version/name for status UI, and provides an offscreen render helper
-/// that future custom panels can reuse (thumbnails, export, tests).
+/// Ensures the native libSkiaSharp library loads, tracks whether the GPU
+/// path is active, and provides an offscreen CPU render helper that future
+/// custom panels can reuse (thumbnails, export, tests).
+///
+/// Template for future panels: host an SKGLElement (GPU) plus a collapsed
+/// SKElement (CPU fallback). Call <see cref="MarkGpuActive"/> from the GL
+/// paint handler and <see cref="MarkCpuFallback"/> when the GL context
+/// cannot be created. Draw with the same scene method on both surfaces.
+/// Offscreen export stays on <see cref="RenderToPng"/> (CPU) — GPU
+/// offscreen would need a current GL context and is not worth it.
 /// </summary>
 internal static class SkiaBackend
 {
@@ -14,13 +33,47 @@ internal static class SkiaBackend
     private static bool s_initialized;
     private static bool s_loadSucceeded;
     private static string s_version = "unknown";
+    private static SkiaRenderMode s_activeRenderMode = SkiaRenderMode.Cpu;
+    private static string? s_gpuFailureReason;
 
     /// <summary>
-    /// The WPF view used for on-screen rendering.
+    /// The CPU view used for on-screen rendering and fallback.
     /// SKElement uses CPU raster rendering into a WriteableBitmap, which works
-    /// without an OpenGL context (unlike SKGLControl).
+    /// without an OpenGL context.
     /// </summary>
-    internal static string BackendName => "SKElement (CPU raster)";
+    internal static string CpuBackendName => "SKElement (CPU raster)";
+
+    /// <summary>
+    /// The GPU view used for on-screen rendering when a GL context is available.
+    /// SKGLElement renders through the GPU via OpenGL.
+    /// </summary>
+    internal static string GpuBackendName => "SKGLElement (GPU raster)";
+
+    /// <summary>
+    /// Legacy name kept for compatibility. Prefer <see cref="ActiveBackendName"/>.
+    /// </summary>
+    internal static string BackendName => CpuBackendName;
+
+    /// <summary>
+    /// Display name of the currently active render path.
+    /// </summary>
+    internal static string ActiveBackendName =>
+        s_activeRenderMode == SkiaRenderMode.Gpu ? GpuBackendName : CpuBackendName;
+
+    /// <summary>
+    /// The currently active on-screen render path. Starts as Cpu until the
+    /// first successful GPU paint calls <see cref="MarkGpuActive"/>.
+    /// </summary>
+    internal static SkiaRenderMode ActiveRenderMode => s_activeRenderMode;
+
+    /// <summary>True once a GPU frame has painted successfully.</summary>
+    internal static bool IsGpuAccelerated => s_activeRenderMode == SkiaRenderMode.Gpu;
+
+    /// <summary>
+    /// Why the GPU path was abandoned, if <see cref="MarkCpuFallback"/> was called.
+    /// Null when the GPU path is active or was never attempted.
+    /// </summary>
+    internal static string? GpuFailureReason => s_gpuFailureReason;
 
     /// <summary>
     /// Version of the loaded SkiaSharp managed assembly (e.g. "4.151.2").
@@ -76,6 +129,46 @@ internal static class SkiaBackend
     }
 
     /// <summary>
+    /// Records that a GPU frame painted successfully. Switches
+    /// <see cref="ActiveRenderMode"/> to Gpu and clears any failure reason.
+    /// Called by a panel's SKGLElement paint handler.
+    /// </summary>
+    internal static void MarkGpuActive()
+    {
+        lock (s_initLock)
+        {
+            s_activeRenderMode = SkiaRenderMode.Gpu;
+            s_gpuFailureReason = null;
+        }
+    }
+
+    /// <summary>
+    /// Records that the GPU path failed and the panel fell back to CPU.
+    /// Switches <see cref="ActiveRenderMode"/> back to Cpu.
+    /// </summary>
+    internal static void MarkCpuFallback(string? reason = null)
+    {
+        lock (s_initLock)
+        {
+            s_activeRenderMode = SkiaRenderMode.Cpu;
+            s_gpuFailureReason = reason;
+        }
+    }
+
+    /// <summary>
+    /// Resets GPU tracking state. Test-only so render-mode tests stay
+    /// independent of execution order. Does not reset native load probing.
+    /// </summary>
+    internal static void ResetRenderModeForTesting()
+    {
+        lock (s_initLock)
+        {
+            s_activeRenderMode = SkiaRenderMode.Cpu;
+            s_gpuFailureReason = null;
+        }
+    }
+
+    /// <summary>
     /// Builds a clamped, non-empty <see cref="SKImageInfo"/> for offscreen rendering.
     /// Width/height are clamped to 1..4096 so bad input cannot allocate huge surfaces.
     /// Pure struct construction — does not require the native library.
@@ -88,8 +181,8 @@ internal static class SkiaBackend
     }
 
     /// <summary>
-    /// Renders offscreen with the supplied draw callback and returns the PNG-encoded
-    /// bytes. Shared by panels that need export/thumbnail support.
+    /// Renders offscreen on the CPU with the supplied draw callback and returns
+    /// the PNG-encoded bytes. Shared by panels that need export/thumbnail support.
     /// Returns null when the native backend is unavailable or the draw callback fails.
     /// </summary>
     internal static byte[]? RenderToPng(int width, int height, Action<SKCanvas, SKImageInfo> draw)

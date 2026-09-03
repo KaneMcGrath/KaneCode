@@ -46,6 +46,7 @@
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
@@ -79,10 +80,44 @@
                           Unchecked="AnimateCheckBox_Changed" />
             </StackPanel>
 
-            <!-- SkiaSharp CPU-raster surface for AvalonDock hosting -->
-            <skia:SKElement x:Name="SkiaSurface"
-                            Grid.Row="1"
-                            PaintSurface="SkiaSurface_PaintSurface" />
+            <!-- Active render-path indicator + GPU override -->
+            <StackPanel Grid.Row="1"
+                        Orientation="Horizontal"
+                        Margin="8,0,8,6">
+                <Border CornerRadius="3"
+                        Padding="6,2"
+                        VerticalAlignment="Center"
+                        Background="{DynamicResource PanelSecondaryBackground}">
+                    <TextBlock x:Name="RenderModeText"
+                               Text="CPU raster"
+                               FontSize="11"
+                               Foreground="{DynamicResource ErrorListForeground}" />
+                </Border>
+                <CheckBox x:Name="PreferGpuCheckBox"
+                          Content="Prefer GPU"
+                          IsChecked="True"
+                          Margin="12,0,0,0"
+                          Foreground="{DynamicResource ErrorListForeground}"
+                          VerticalAlignment="Center"
+                          ToolTip="Use GPU raster (SKGLElement) when available, fall back to CPU raster (SKElement) otherwise."
+                          Checked="PreferGpuCheckBox_Changed"
+                          Unchecked="PreferGpuCheckBox_Changed" />
+            </StackPanel>
+
+            <!-- CPU surface is declared in XAML because SKElement is always safe.
+                 The GPU surface (SKGLElement) is created lazily in code-behind
+                 AFTER Loaded, inside try/catch: its constructor creates a real
+                 OpenGL context and throws on machines without GL, which would
+                 otherwise crash startup during XAML parsing. Future panels copy
+                 this: declare SKElement in XAML, create SKGLElement in code. -->
+            <Grid Grid.Row="2" x:Name="SurfaceHost">
+                <skia:SKElement x:Name="CpuSurface"
+                                PaintSurface="CpuSurface_PaintSurface" />
+                <ContentControl x:Name="GpuHost"
+                                Visibility="Collapsed"
+                                Focusable="False"
+                                IsTabStop="False" />
+            </Grid>
         </Grid>
     </DockPanel>
 </UserControl>

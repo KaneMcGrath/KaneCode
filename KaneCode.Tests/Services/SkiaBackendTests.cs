@@ -44,6 +44,18 @@ public sealed class SkiaBackendTests
     }
 
     [Fact]
+    public void WhenCpuBackendNameRequestedThenCpuRasterMentioned()
+    {
+        Assert.Contains("SKElement", SkiaBackend.CpuBackendName, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void WhenGpuBackendNameRequestedThenGlElementMentioned()
+    {
+        Assert.Contains("SKGLElement", SkiaBackend.GpuBackendName, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void WhenEnsureLoadedCalledTwiceThenResultIsConsistent()
     {
         bool first = SkiaBackend.EnsureLoaded();
@@ -53,6 +65,61 @@ public sealed class SkiaBackendTests
         if (first)
         {
             Assert.NotEqual("unknown", SkiaBackend.Version);
+        }
+    }
+
+    [Fact]
+    public void WhenMarkGpuActiveThenRenderModeIsGpu()
+    {
+        try
+        {
+            SkiaBackend.MarkGpuActive();
+
+            Assert.Equal(SkiaRenderMode.Gpu, SkiaBackend.ActiveRenderMode);
+            Assert.True(SkiaBackend.IsGpuAccelerated);
+            Assert.Null(SkiaBackend.GpuFailureReason);
+            Assert.Contains("SKGLElement", SkiaBackend.ActiveBackendName, StringComparison.Ordinal);
+        }
+        finally
+        {
+            SkiaBackend.ResetRenderModeForTesting();
+        }
+    }
+
+    [Fact]
+    public void WhenMarkCpuFallbackThenRenderModeIsCpuAndReasonStored()
+    {
+        try
+        {
+            SkiaBackend.MarkGpuActive();
+            SkiaBackend.MarkCpuFallback("no GL context");
+
+            Assert.Equal(SkiaRenderMode.Cpu, SkiaBackend.ActiveRenderMode);
+            Assert.False(SkiaBackend.IsGpuAccelerated);
+            Assert.Equal("no GL context", SkiaBackend.GpuFailureReason);
+            Assert.Contains("SKElement", SkiaBackend.ActiveBackendName, StringComparison.Ordinal);
+        }
+        finally
+        {
+            SkiaBackend.ResetRenderModeForTesting();
+        }
+    }
+
+    [Fact]
+    public void WhenResetRenderModeThenCpuAndNoReason()
+    {
+        try
+        {
+            SkiaBackend.MarkGpuActive();
+
+            SkiaBackend.ResetRenderModeForTesting();
+
+            Assert.Equal(SkiaRenderMode.Cpu, SkiaBackend.ActiveRenderMode);
+            Assert.Null(SkiaBackend.GpuFailureReason);
+        }
+        finally
+        {
+            SkiaBackend.ResetRenderModeForTesting();
         }
     }
 
