@@ -6,8 +6,11 @@ using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Text;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 
@@ -20,6 +23,8 @@ public partial class PowerShellPanel : UserControl, IDisposable
     private readonly IProcessFactory _processFactory = new ConPtyProcessFactory();
     private TermPTY? _session;
     private DispatcherTerminalConnection? _connection;
+    private AutomationElement? _terminalAutomationElement;
+    private TextPattern? _terminalTextPattern;
     private string _workingDirectory = Environment.CurrentDirectory;
     private bool _hasActivated;
     private bool _disposed;
@@ -27,6 +32,8 @@ public partial class PowerShellPanel : UserControl, IDisposable
     public PowerShellPanel()
     {
         InitializeComponent();
+        Loaded += PowerShellPanel_Loaded;
+        Unloaded += PowerShellPanel_Unloaded;
     }
 
     public void SetWorkingDirectory(string? workingDirectory)
@@ -53,8 +60,21 @@ public partial class PowerShellPanel : UserControl, IDisposable
         _disposed = true;
         IsVisibleChanged -= PowerShellPanel_IsVisibleChanged;
         PreviewMouseDown -= PowerShellPanel_PreviewMouseDown;
+        Loaded -= PowerShellPanel_Loaded;
+        Unloaded -= PowerShellPanel_Unloaded;
+        DetachTerminalSelectionHandler();
         StopSession();
         GC.SuppressFinalize(this);
+    }
+
+    private void PowerShellPanel_Loaded(object sender, RoutedEventArgs e)
+    {
+        Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, AttachTerminalSelectionHandler);
+    }
+
+    private void PowerShellPanel_Unloaded(object sender, RoutedEventArgs e)
+    {
+        DetachTerminalSelectionHandler();
     }
 
     private void PowerShellPanel_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
@@ -73,6 +93,7 @@ public partial class PowerShellPanel : UserControl, IDisposable
 
             TerminalHost.UpdateLayout();
             ApplyTheme();
+            AttachTerminalSelectionHandler();
             if (!_hasActivated)
             {
                 _hasActivated = true;
@@ -276,6 +297,134 @@ public partial class PowerShellPanel : UserControl, IDisposable
         Keyboard.Focus(TerminalHost);
     }
 
+    private void AttachTerminalSelectionHandler()
+    {
+        if (_disposed || _terminalAutomationElement is not null)
+        {
+            return;
+        }
+
+        HwndHost? terminalWindow = FindVisualDescendant<HwndHost>(TerminalHost);
+        if (terminalWindow is null || terminalWindow.Handle == IntPtr.Zero)
+        {
+            return;
+        }
+
+        try
+        {
+            AutomationElement automationElement = AutomationElement.FromHandle(terminalWindow.Handle);
+            if (!automationElement.TryGetCurrentPattern(TextPattern.Pattern, out object pattern)
+                || pattern is not TextPattern textPattern)
+            {
+                return;
+            }
+
+            Automation.AddAutomationEventHandler(
+                TextPattern.TextSelectionChangedEvent,
+                automationElement,
+                TreeScope.Element,
+                TerminalSelectionChanged);
+            _terminalAutomationElement = automationElement;
+            _terminalTextPattern = textPattern;
+            UpdateCopyButtonVisibility();
+        }
+        catch (ElementNotAvailableException)
+        {
+            // The terminal HWND was recreated while its automation provider was queried.
+        }
+        catch (InvalidOperationException)
+        {
+            // The terminal renderer is not ready to expose its text pattern yet.
+        }
+    }
+
+    private void DetachTerminalSelectionHandler()
+    {
+        AutomationElement? automationElement = _terminalAutomationElement;
+        _terminalAutomationElement = null;
+        _terminalTextPattern = null;
+
+        if (automationElement is not null)
+        {
+            try
+            {
+                Automation.RemoveAutomationEventHandler(
+                    TextPattern.TextSelectionChangedEvent,
+                    automationElement,
+                    TerminalSelectionChanged);
+            }
+            catch (ElementNotAvailableException)
+            {
+                // The native terminal window has already been destroyed.
+            }
+        }
+
+        CopyButton.Visibility = Visibility.Collapsed;
+    }
+
+    private void TerminalSelectionChanged(object sender, AutomationEventArgs e)
+    {
+        Dispatcher.BeginInvoke(DispatcherPriority.Input, UpdateCopyButtonVisibility);
+    }
+
+    private void UpdateCopyButtonVisibility()
+    {
+        TextPattern? textPattern = _terminalTextPattern;
+        bool hasSelection = false;
+
+        if (textPattern is not null)
+        {
+            try
+            {
+                TextPatternRange[] selectionRanges = textPattern.GetSelection();
+                foreach (TextPatternRange selectionRange in selectionRanges)
+                {
+                    if (selectionRange.CompareEndpoints(
+                            TextPatternRangeEndpoint.Start,
+                            selectionRange,
+                            TextPatternRangeEndpoint.End) != 0)
+                    {
+                        hasSelection = true;
+                        break;
+                    }
+                }
+            }
+            catch (ElementNotAvailableException)
+            {
+                DetachTerminalSelectionHandler();
+                return;
+            }
+            catch (InvalidOperationException)
+            {
+                // Treat a temporarily unavailable text pattern as no selection.
+            }
+        }
+
+        CopyButton.Visibility = hasSelection ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private static T? FindVisualDescendant<T>(DependencyObject parent)
+        where T : DependencyObject
+    {
+        int childCount = VisualTreeHelper.GetChildrenCount(parent);
+        for (int index = 0; index < childCount; index++)
+        {
+            DependencyObject child = VisualTreeHelper.GetChild(parent, index);
+            if (child is T matchingChild)
+            {
+                return matchingChild;
+            }
+
+            T? descendant = FindVisualDescendant<T>(child);
+            if (descendant is not null)
+            {
+                return descendant;
+            }
+        }
+
+        return null;
+    }
+
     private void QueueTerminalFocus(TermPTY session)
     {
         Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, () =>
@@ -292,6 +441,18 @@ public partial class PowerShellPanel : UserControl, IDisposable
     private void ClearButton_Click(object sender, RoutedEventArgs e)
     {
         _session?.ClearUITerminal();
+        FocusTerminal();
+    }
+
+    private void CopyButton_Click(object sender, RoutedEventArgs e)
+    {
+        string selectedText = TerminalHost.GetSelectedText();
+        if (!string.IsNullOrEmpty(selectedText))
+        {
+            Clipboard.SetText(selectedText);
+        }
+
+        CopyButton.Visibility = Visibility.Collapsed;
         FocusTerminal();
     }
 

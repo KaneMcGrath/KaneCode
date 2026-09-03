@@ -10,8 +10,11 @@
                 Background="{DynamicResource AiChatHeaderBackground}"
                 BorderBrush="{DynamicResource AiChatBorder}" BorderThickness="0,0,0,1">
             <DockPanel>
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                    <Button Content="Clear" Padding="8,2" Margin="4,0,0,0"
+                <Button x:Name="CopyButton" DockPanel.Dock="Right" Content="Copy" Padding="8,2"
+                        Visibility="Collapsed"
+                        IsTabStop="False" Click="CopyButton_Click" />
+                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+                    <Button Content="Clear" Padding="8,2"
                             IsTabStop="False" Click="ClearButton_Click" />
                     <Button Content="Restart" Padding="8,2" Margin="4,0,0,0"
                             IsTabStop="False" Click="RestartButton_Click" />
