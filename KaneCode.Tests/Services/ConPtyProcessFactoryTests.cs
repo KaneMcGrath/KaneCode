@@ -7,6 +7,25 @@ namespace KaneCode.Tests.Services;
 public sealed class ConPtyProcessFactoryTests
 {
     [Fact]
+    public void CreateChildEnvironmentEntries_RemovesMSBuildLocatorVariables()
+    {
+        Dictionary<string, string> environmentVariables = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Path"] = @"C:\Windows\System32",
+            ["KANECODE_TEST"] = "preserved",
+            ["MSBUILD_EXE_PATH"] = @"C:\dotnet\sdk\MSBuild.dll",
+            ["MSBuildExtensionsPath"] = @"C:\dotnet\sdk",
+            ["msbuildsdkspath"] = @"C:\dotnet\sdk\Sdks"
+        };
+
+        IReadOnlyList<string> entries = ConPtyProcessFactory.CreateChildEnvironmentEntries(environmentVariables);
+
+        Assert.Equal(
+            ["KANECODE_TEST=preserved", @"Path=C:\Windows\System32"],
+            entries);
+    }
+
+    [Fact]
     public async Task Start_RoutesPowerShellOutputThroughPseudoConsole()
     {
         const string Marker = "KANECODE_CONPTY_OUTPUT_CAPTURED";

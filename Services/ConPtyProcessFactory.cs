@@ -1,4 +1,5 @@
 using EasyWindowsTerminalControl.Internals;
+using System.Collections;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
@@ -12,8 +13,18 @@ namespace KaneCode.Services;
 /// </summary>
 internal sealed class ConPtyProcessFactory : IProcessFactory
 {
+    private const uint CreateUnicodeEnvironment = 0x00000400;
     private const uint ExtendedStartupInfoPresent = 0x00080000;
     private const uint StartfUseStdHandles = 0x00000100;
+
+    // MSBuildLocator configures KaneCode's process for its in-process MSBuild APIs.
+    // Terminal shells must not pass those SDK-specific overrides to dotnet CLI children.
+    private static readonly HashSet<string> s_excludedChildEnvironmentVariables = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "MSBUILD_EXE_PATH",
+        "MSBuildExtensionsPath",
+        "MSBuildSDKsPath"
+    };
 
     public IProcess Start(string command, nuint attributes, PseudoConsole console, string? workingDirectory = null)
     {
@@ -33,6 +44,7 @@ internal sealed class ConPtyProcessFactory : IProcessFactory
         }
 
         IntPtr attributeList = Marshal.AllocHGlobal(checked((int)attributeListSize));
+        IntPtr environmentBlock = IntPtr.Zero;
         bool attributeListInitialized = false;
         try
         {
@@ -76,14 +88,15 @@ internal sealed class ConPtyProcessFactory : IProcessFactory
             };
 
             StringBuilder commandLine = new StringBuilder(command, command.Length + 1);
+            environmentBlock = CreateChildEnvironmentBlock();
             bool created = NativeMethods.CreateProcessW(
                 null,
                 commandLine,
                 IntPtr.Zero,
                 IntPtr.Zero,
                 false,
-                ExtendedStartupInfoPresent,
-                IntPtr.Zero,
+                ExtendedStartupInfoPresent | CreateUnicodeEnvironment,
+                environmentBlock,
                 workingDirectory,
                 ref startupInfo,
                 out NativeProcessInformation processInformation);
@@ -102,8 +115,59 @@ internal sealed class ConPtyProcessFactory : IProcessFactory
                 NativeMethods.DeleteProcThreadAttributeList(attributeList);
             }
 
+            if (environmentBlock != IntPtr.Zero)
+            {
+                Marshal.FreeHGlobal(environmentBlock);
+            }
+
             Marshal.FreeHGlobal(attributeList);
         }
+    }
+
+    private static IntPtr CreateChildEnvironmentBlock()
+    {
+        IDictionary inheritedEnvironment = Environment.GetEnvironmentVariables();
+        Dictionary<string, string> environmentVariables = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (DictionaryEntry variable in inheritedEnvironment)
+        {
+            if (variable.Key is string name && variable.Value is string value)
+            {
+                environmentVariables[name] = value;
+            }
+        }
+
+        IReadOnlyList<string> environmentEntries = CreateChildEnvironmentEntries(environmentVariables);
+        string environmentBlock = string.Join('\0', environmentEntries) + "\0\0";
+        byte[] environmentBytes = Encoding.Unicode.GetBytes(environmentBlock);
+        IntPtr environmentPointer = Marshal.AllocHGlobal(environmentBytes.Length);
+        try
+        {
+            Marshal.Copy(environmentBytes, 0, environmentPointer, environmentBytes.Length);
+            return environmentPointer;
+        }
+        catch
+        {
+            Marshal.FreeHGlobal(environmentPointer);
+            throw;
+        }
+    }
+
+    internal static IReadOnlyList<string> CreateChildEnvironmentEntries(
+        IEnumerable<KeyValuePair<string, string>> environmentVariables)
+    {
+        ArgumentNullException.ThrowIfNull(environmentVariables);
+
+        List<string> entries = [];
+        foreach (KeyValuePair<string, string> variable in environmentVariables)
+        {
+            if (!s_excludedChildEnvironmentVariables.Contains(variable.Key))
+            {
+                entries.Add($"{variable.Key}={variable.Value}");
+            }
+        }
+
+        entries.Sort(StringComparer.OrdinalIgnoreCase);
+        return entries;
     }
 
     private static IProcess CreateProcess(NativeProcessInformation processInformation)
