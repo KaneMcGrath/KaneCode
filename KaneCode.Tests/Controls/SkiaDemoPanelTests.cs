@@ -103,4 +103,58 @@ public sealed class SkiaDemoPanelTests
         Assert.True(typeof(Exception).IsAssignableFrom(gpuContextExceptionType));
         Assert.Equal("The specified window isn't an OpenGL window", exception.Message);
     }
+
+    [Fact]
+    public void WhenAdvancingRotationByZeroDeltaThenAngleUnchanged()
+    {
+        Assert.Equal(10f, SkiaDemoPanel.AdvanceRotation(10f, 60f, 0d));
+    }
+
+    [Fact]
+    public void WhenAdvancingRotationAt60FpsThenOneDegreePerFrame()
+    {
+        // 60 degrees/second over one 60 Hz frame (1/60 s) is 1 degree/frame.
+        double rotation = SkiaDemoPanel.AdvanceRotation(0f, 60f, 1d / 60d);
+
+        Assert.Equal(1d, rotation, 3);
+    }
+
+    [Fact]
+    public void WhenAdvancingRotationAcrossFullTurnThenWrapsToZero()
+    {
+        // 60 degrees/second over one 30 Hz frame (1/30 s) is 2 degrees,
+        // so 359 + 2 wraps to 1.
+        double rotation = SkiaDemoPanel.AdvanceRotation(359f, 60f, 1d / 30d);
+
+        Assert.Equal(1d, rotation, 3);
+    }
+
+    [Fact]
+    public void WhenAdvancingRotationAfterHugeGapThenDeltaIsCapped()
+    {
+        // A 5 s gap at 60 deg/s would add +300°, but the delta is capped at
+        // 0.1 s so only +6° is applied — no visible jump on resume.
+        double rotation = SkiaDemoPanel.AdvanceRotation(10f, 60f, 5d);
+
+        Assert.Equal(16d, rotation, 3);
+    }
+
+    [Fact]
+    public void WhenAdvancingRotationWithNegativeDeltaThenAngleUnchanged()
+    {
+        Assert.Equal(10f, SkiaDemoPanel.AdvanceRotation(10f, 60f, -1d));
+    }
+
+    [Fact]
+    public void WhenFormattingPositiveFpsThenLabelReturned()
+    {
+        Assert.Equal("144 fps", SkiaDemoPanel.BuildFpsText(144));
+    }
+
+    [Fact]
+    public void WhenFormattingNonPositiveFpsThenEmptyLabelReturned()
+    {
+        Assert.Equal(string.Empty, SkiaDemoPanel.BuildFpsText(0));
+        Assert.Equal(string.Empty, SkiaDemoPanel.BuildFpsText(-5));
+    }
 }

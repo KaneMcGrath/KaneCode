@@ -39,6 +39,12 @@
                                Margin="12,0,0,0"
                                Foreground="{DynamicResource ErrorListForeground}"
                                VerticalAlignment="Center" />
+                    <TextBlock x:Name="FpsText"
+                               Margin="12,0,0,0"
+                               Foreground="{DynamicResource ErrorListForeground}"
+                               VerticalAlignment="Center"
+                               Visibility="Collapsed"
+                               ToolTip="Measured animation frame rate. Driven by the WPF render frame, so it should track the monitor refresh rate while animating." />
                 </StackPanel>
             </DockPanel>
         </Border>

@@ -2,10 +2,11 @@ using KaneCode.Services;
 using Microsoft.Win32;
 using SkiaSharp;
 using SkiaSharp.Views.Desktop;
+using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Threading;
+using System.Windows.Media;
 
 namespace KaneCode.Controls;
 
@@ -34,25 +35,40 @@ public partial class SkiaDemoPanel : UserControl
         SKColor.Parse("#CE9178"),
     ];
 
-    private readonly DispatcherTimer _animationTimer;
+    /// <summary>
+    /// Angular velocity of the demo scene, in degrees per second. Time-based
+    /// instead of a fixed step per tick so the scene keeps the same visual
+    /// speed no matter which refresh rate drives the animation.
+    /// </summary>
+    private const float RotationSpeedDegreesPerSecond = 60f;
+
+    /// <summary>
+    /// Largest accepted gap between animation frames, in seconds. Guards
+    /// against a huge jump when the app stalls or the window comes back after
+    /// being hidden: without a cap a single oversized delta would spin the
+    /// scene by an arbitrary amount instead of continuing smoothly.
+    /// </summary>
+    private const double MaxFrameDeltaSeconds = 0.1;
+
+    /// <summary>Cadence at which the measured FPS readout is refreshed.</summary>
+    private const double FpsSampleIntervalSeconds = 0.5;
+
     private SkiaSharp.Views.WPF.SKGLElement? _gpuSurface;
     private float _rotationDegrees;
     private bool _backendReady;
     private bool _gpuFailed;
+    private bool _animating;
+    private long _lastFrameTicks;
+    private long _fpsWindowStartTicks;
+    private int _fpsFrameCount;
 
     public SkiaDemoPanel()
     {
-        DispatcherTimer animationTimer = new(DispatcherPriority.Render)
-        {
-            Interval = TimeSpan.FromMilliseconds(33)
-        };
-        animationTimer.Tick += AnimationTimer_Tick;
-        _animationTimer = animationTimer;
-
         InitializeComponent();
 
         Loaded += SkiaDemoPanel_Loaded;
         Unloaded += SkiaDemoPanel_Unloaded;
+        IsVisibleChanged += SkiaDemoPanel_IsVisibleChanged;
         SizeChanged += SkiaDemoPanel_SizeChanged;
     }
 
@@ -130,6 +146,28 @@ public partial class SkiaDemoPanel : UserControl
         return preferGpu && !gpuFailed && gpuSurfaceExists;
     }
 
+    /// <summary>
+    /// Advances a rotation angle by a time-based amount: degreesPerSecond over
+    /// deltaSeconds, wrapped to 0..360. The delta is clamped to
+    /// [0, <see cref="MaxFrameDeltaSeconds"/>] so a paused/stalled app resumes
+    /// without a visible jump. Pure function so it can be unit-tested.
+    /// </summary>
+    internal static float AdvanceRotation(float currentDegrees, float degreesPerSecond, double deltaSeconds)
+    {
+        double cappedDelta = Math.Clamp(deltaSeconds, 0.0, MaxFrameDeltaSeconds);
+        return (currentDegrees + (float)(degreesPerSecond * cappedDelta)) % 360f;
+    }
+
+    /// <summary>
+    /// Formats the measured animation frame rate for the header readout.
+    /// Empty string until the first sample completes. Pure function so it can
+    /// be unit-tested.
+    /// </summary>
+    internal static string BuildFpsText(int framesPerSecond)
+    {
+        return framesPerSecond > 0 ? $"{framesPerSecond} fps" : string.Empty;
+    }
+
     private void SkiaDemoPanel_Loaded(object sender, RoutedEventArgs e)
     {
         _backendReady = SkiaBackend.EnsureLoaded();
@@ -137,11 +175,40 @@ public partial class SkiaDemoPanel : UserControl
         UpdateStatusText();
         UpdateSurfaceVisibility();
         InvalidateActiveSurface();
+
+        // The panel may have been unloaded (e.g. dock tab hidden) while the
+        // Animate checkbox was still checked; Unloaded detached the render
+        // hook, so re-attach it now that the panel is visible again.
+        if (AnimateCheckBox?.IsChecked == true)
+        {
+            StartAnimation();
+        }
     }
 
     private void SkiaDemoPanel_Unloaded(object sender, RoutedEventArgs e)
     {
-        _animationTimer.Stop();
+        StopAnimation();
+    }
+
+    /// <summary>
+    /// Keeps the render-frame loop attached only while the panel is actually
+    /// on screen: animating a hidden dock tab would otherwise force WPF to
+    /// produce frames at the refresh rate for nothing. Re-attaches when the
+    /// panel becomes visible again if Animate is still checked.
+    /// </summary>
+    private void SkiaDemoPanel_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (IsVisible)
+        {
+            if (AnimateCheckBox?.IsChecked == true)
+            {
+                StartAnimation();
+            }
+        }
+        else
+        {
+            StopAnimation();
+        }
     }
 
     private void SkiaDemoPanel_SizeChanged(object sender, SizeChangedEventArgs e)
@@ -174,22 +241,100 @@ public partial class SkiaDemoPanel : UserControl
 
     private void AnimateCheckBox_Changed(object sender, RoutedEventArgs e)
     {
-        if (_animationTimer is null)
-        {
-            return;
-        }
-
         bool isChecked = sender is CheckBox checkBox
             ? checkBox.IsChecked == true
             : AnimateCheckBox?.IsChecked == true;
 
         if (isChecked)
         {
-            _animationTimer.Start();
+            StartAnimation();
         }
         else
         {
-            _animationTimer.Stop();
+            StopAnimation();
+        }
+    }
+
+    /// <summary>
+    /// Begins per-frame animation. The loop is driven by
+    /// <see cref="CompositionTarget.Rendering"/>, which WPF raises in sync
+    /// with the compositor's frame cadence — i.e. the monitor's refresh rate —
+    /// rather than by a fixed-interval DispatcherTimer. Each event advances
+    /// the rotation by the real elapsed time and invalidates the active
+    /// surface, so one Skia frame is produced per display frame. Detaching the
+    /// hook when idle keeps WPF from rendering continuously for no reason.
+    /// </summary>
+    private void StartAnimation()
+    {
+        if (_animating)
+        {
+            return;
+        }
+
+        long now = Stopwatch.GetTimestamp();
+        _lastFrameTicks = now;
+        _fpsWindowStartTicks = now;
+        _fpsFrameCount = 0;
+        _animating = true;
+
+        CompositionTarget.Rendering += OnRenderingFrame;
+
+        if (FpsText is not null)
+        {
+            FpsText.Text = string.Empty;
+            FpsText.Visibility = Visibility.Visible;
+        }
+    }
+
+    /// <summary>
+    /// Stops per-frame animation: detaches the render hook and hides the FPS
+    /// readout. Safe to call when not animating.
+    /// </summary>
+    private void StopAnimation()
+    {
+        if (!_animating)
+        {
+            return;
+        }
+
+        _animating = false;
+        CompositionTarget.Rendering -= OnRenderingFrame;
+
+        if (FpsText is not null)
+        {
+            FpsText.Text = string.Empty;
+            FpsText.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    /// <summary>
+    /// Advances the scene once per compositor frame and requests a repaint.
+    /// Rotation is advanced by elapsed wall-clock time (not a fixed step) so
+    /// the visual speed is identical at 60, 120, 144 Hz, etc. The FPS readout
+    /// is refreshed every <see cref="FpsSampleIntervalSeconds"/> so the user
+    /// can confirm the animation is tracking the monitor's refresh rate.
+    /// </summary>
+    private void OnRenderingFrame(object? sender, EventArgs e)
+    {
+        if (!_animating)
+        {
+            return;
+        }
+
+        long now = Stopwatch.GetTimestamp();
+        double deltaSeconds = (double)(now - _lastFrameTicks) / Stopwatch.Frequency;
+        _lastFrameTicks = now;
+
+        _rotationDegrees = AdvanceRotation(_rotationDegrees, RotationSpeedDegreesPerSecond, deltaSeconds);
+        InvalidateActiveSurface();
+
+        _fpsFrameCount++;
+        double sampleElapsed = (double)(now - _fpsWindowStartTicks) / Stopwatch.Frequency;
+        if (sampleElapsed >= FpsSampleIntervalSeconds && _fpsFrameCount > 0 && FpsText is not null)
+        {
+            FpsText.Text = BuildFpsText((int)Math.Round(_fpsFrameCount / sampleElapsed));
+            _fpsFrameCount = 0;
+            _fpsWindowStartTicks = now;
         }
     }
 
@@ -211,12 +356,6 @@ public partial class SkiaDemoPanel : UserControl
 
         UpdateSurfaceVisibility();
         UpdateStatusText();
-        InvalidateActiveSurface();
-    }
-
-    private void AnimationTimer_Tick(object? sender, EventArgs e)
-    {
-        _rotationDegrees = (_rotationDegrees + 2f) % 360f;
         InvalidateActiveSurface();
     }
 
