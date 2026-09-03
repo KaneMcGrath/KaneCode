@@ -1,0 +1,86 @@
+using KaneCode.Services;
+using SkiaSharp;
+
+namespace KaneCode.Tests.Services;
+
+public sealed class SkiaBackendTests
+{
+    [Fact]
+    public void WhenCreateImageInfoWithValidSizeThenDimensionsPreserved()
+    {
+        SKImageInfo info = SkiaBackend.CreateImageInfo(320, 200);
+
+        Assert.Equal(320, info.Width);
+        Assert.Equal(200, info.Height);
+    }
+
+    [Fact]
+    public void WhenCreateImageInfoWithZeroOrNegativeThenClampedToOne()
+    {
+        SKImageInfo zeroInfo = SkiaBackend.CreateImageInfo(0, 0);
+        SKImageInfo negativeInfo = SkiaBackend.CreateImageInfo(-40, -7);
+
+        Assert.Equal(1, zeroInfo.Width);
+        Assert.Equal(1, zeroInfo.Height);
+        Assert.Equal(1, negativeInfo.Width);
+        Assert.Equal(1, negativeInfo.Height);
+    }
+
+    [Fact]
+    public void WhenCreateImageInfoWithHugeSizeThenClampedTo4096()
+    {
+        SKImageInfo info = SkiaBackend.CreateImageInfo(99999, 50000);
+
+        Assert.Equal(4096, info.Width);
+        Assert.Equal(4096, info.Height);
+    }
+
+    [Fact]
+    public void WhenBackendNameRequestedThenCpuRasterMentioned()
+    {
+        string backendName = SkiaBackend.BackendName;
+
+        Assert.Contains("SKElement", backendName, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void WhenEnsureLoadedCalledTwiceThenResultIsConsistent()
+    {
+        bool first = SkiaBackend.EnsureLoaded();
+        bool second = SkiaBackend.EnsureLoaded();
+
+        Assert.Equal(first, second);
+        if (first)
+        {
+            Assert.NotEqual("unknown", SkiaBackend.Version);
+        }
+    }
+
+    [Fact]
+    public void WhenRenderToPngWithNullDrawThenThrows()
+    {
+        Assert.Throws<ArgumentNullException>(() => SkiaBackend.RenderToPng(64, 64, null!));
+    }
+
+    [Fact]
+    public void WhenRenderToPngWithSmallSceneThenResultMatchesBackendAvailability()
+    {
+        bool backendReady = SkiaBackend.EnsureLoaded();
+
+        byte[]? pngBytes = SkiaBackend.RenderToPng(64, 48, (canvas, info) =>
+        {
+            canvas.Clear(SKColors.Red);
+        });
+
+        if (!backendReady)
+        {
+            Assert.Null(pngBytes);
+            return;
+        }
+
+        Assert.NotNull(pngBytes);
+        Assert.True(pngBytes.Length > 8);
+        byte[] expectedSignature = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+        Assert.Equal(expectedSignature, pngBytes[..8]);
+    }
+}

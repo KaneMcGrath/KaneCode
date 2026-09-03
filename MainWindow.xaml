@@ -138,6 +138,9 @@ ResizeMode="CanResizeWithGrip">
                  <MenuItem Header="AI _Debug"
                            Tag="{Binding ElementName=AiDebugAnchorable}"
                            Click="ViewMenuPanel_Click" />
+                <MenuItem Header="S_kia Demo"
+                          Tag="{Binding ElementName=SkiaDemoAnchorable}"
+                          Click="ViewMenuPanel_Click" />
                 <Separator />
                 <MenuItem Header="_Options" Command="{Binding OpenOptionsCommand}" />
             </MenuItem>
@@ -623,6 +626,13 @@ ResizeMode="CanResizeWithGrip">
                                                           ContentId="AiDebugPane">
                                  <controls:AiDebugPanel x:Name="AiDebugPanel" />
                              </avalonDock:LayoutAnchorable>
+                            <avalonDock:LayoutAnchorable x:Name="SkiaDemoAnchorable" Title="Skia Demo"
+                                                         CanClose="False"
+                                                         CanHide="True"
+                                                         CanAutoHide="True"
+                                                         ContentId="SkiaDemoPane">
+                                <controls:SkiaDemoPanel x:Name="SkiaDemoPanel" />
+                            </avalonDock:LayoutAnchorable>
                         </avalonDock:LayoutAnchorablePane>
 
                     </avalonDock:LayoutPanel>

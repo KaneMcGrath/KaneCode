@@ -58,6 +58,9 @@
     <PackageReference Include="NuGet.ProjectModel" Version="6.13.2" />
     <PackageReference Include="Svg" Version="3.4.7" />
     <PackageReference Include="Google.GenAI" Version="1.0.0" />
+    <PackageReference Include="SkiaSharp" Version="4.151.2" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Win32" Version="4.151.2" />
+    <PackageReference Include="SkiaSharp.Views.WPF" Version="4.151.2" />
   </ItemGroup>
   <ItemGroup>
     <Resource Include="Icons\KaneCode.ico">
