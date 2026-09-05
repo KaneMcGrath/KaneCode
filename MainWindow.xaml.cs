@@ -892,8 +892,10 @@ public partial class MainWindow : Window
         // Application mode (the default mode when KaneCode launches).
 
         // Async load delegate that returns Task for proper error propagation
-        Func<string, Task> loadProjectAsync = path => _viewModel.OpenProjectByPathAsync(path);
-        Func<string, Task> loadSolutionAsync = path => _viewModel.OpenSolutionByPathAsync(path);
+        Func<string, Task> loadProjectAsync = path =>
+            InvokeOnUiThreadAsync(() => _viewModel.OpenProjectByPathAsync(path));
+        Func<string, Task> loadSolutionAsync = path =>
+            InvokeOnUiThreadAsync(() => _viewModel.OpenSolutionByPathAsync(path));
 
         // Folder load delegate — called from background via the dispatcher
         Action<string> loadFolder = path =>
@@ -983,6 +985,20 @@ public partial class MainWindow : Window
         // Lets a ticket agent report its outcome back to the ticket system.
         _agentToolRegistry.Register(new CompleteTicketTool(() => _ticketSystem));
         _agentToolRegistry.Register(new UnableToCompleteTool(() => _ticketSystem));
+    }
+
+    private async Task InvokeOnUiThreadAsync(Func<Task> action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+
+        if (Dispatcher.CheckAccess())
+        {
+            await action().ConfigureAwait(true);
+            return;
+        }
+
+        System.Windows.Threading.DispatcherOperation<Task> operation = Dispatcher.InvokeAsync(action);
+        await operation.Task.Unwrap().ConfigureAwait(false);
     }
 
     private AiContextDocumentSnapshot? GetCurrentDocumentSnapshot()
