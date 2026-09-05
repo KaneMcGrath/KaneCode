@@ -141,6 +141,9 @@ ResizeMode="CanResizeWithGrip">
                 <MenuItem Header="S_kia Demo"
                           Tag="{Binding ElementName=SkiaDemoAnchorable}"
                           Click="ViewMenuPanel_Click" />
+                <MenuItem Header="_Presentation"
+                          Tag="{Binding ElementName=PresentationAnchorable}"
+                          Click="ViewMenuPanel_Click" />
                 <Separator />
                 <MenuItem Header="_Options" Command="{Binding OpenOptionsCommand}" />
             </MenuItem>
@@ -406,7 +409,7 @@ ResizeMode="CanResizeWithGrip">
                                                                   DockPanel.Dock="Top"
                                                                   ActionSelected="CodeActionLightBulb_ActionSelected" />
 
-                                    <!-- Editor + Presentation Overlay + Markdown Preview -->
+                                    <!-- Editor and file previews -->
                                     <DockPanel>
                                         <!-- Markdown toolbar (only visible for .md files) -->
                                         <Border x:Name="MarkdownToolbar"
@@ -533,7 +536,6 @@ ResizeMode="CanResizeWithGrip">
                                             </avalonEdit:TextEditor>
                                             <controls:MarkdownPreviewPanel x:Name="MarkdownPreview" Grid.Row="0" Visibility="Collapsed" />
                                             <controls:ImagePreviewPanel x:Name="ImagePreview" Grid.Row="0" Visibility="Collapsed" />
-                                            <controls:PresentationOverlay x:Name="PresentationOverlay" Grid.Row="0" />
                                             <controls:GitDiffPanel x:Name="GitDiffPanel" Grid.Row="0" Visibility="Collapsed" />
 
                                             <!-- Editor info bar (more indicators will be added here later) -->
@@ -572,6 +574,11 @@ ResizeMode="CanResizeWithGrip">
                                         </Grid>
                                     </DockPanel>
                                 </DockPanel>
+                            </avalonDock:LayoutAnchorable>
+                            <avalonDock:LayoutAnchorable x:Name="PresentationAnchorable" Title="Presentation"
+                                                         CanClose="False" CanHide="True" CanAutoHide="True"
+                                                         IsVisible="False" ContentId="PresentationPane">
+                                <controls:PresentationPanel x:Name="PresentationPanel" />
                             </avalonDock:LayoutAnchorable>
                         </avalonDock:LayoutAnchorablePane>
 

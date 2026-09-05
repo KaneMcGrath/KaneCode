@@ -49,7 +49,6 @@ public partial class MainWindow : Window
     private readonly AiDebugLogService _aiDebugLogService = new();
     private readonly ExternalContextDirectoryRegistry _externalContextDirectoryRegistry = new();
     private readonly PresentationService _presentationService = new();
-    private readonly PresentationLineHighlightRenderer _presentationLineHighlightRenderer = new();
     private readonly NuGetService _nuGetService = new();
     private Popup? _quickInfoPopup;
     private bool _isQuickInfoPinned;
@@ -100,7 +99,7 @@ public partial class MainWindow : Window
         Closed += OnClosed;
         RegisterAiChatModes();
         RegisterAgentTools();
-        WirePresentationOverlay();
+        WirePresentationPanel();
 
         // Reset the view model's active event when the panel is cleared so output
         // received after clearing starts a fresh event instead of a detached one.
@@ -131,7 +130,6 @@ public partial class MainWindow : Window
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
         _viewModel.AttachEditor(CodeEditor);
-        CodeEditor.TextArea.TextView.BackgroundRenderers.Add(_presentationLineHighlightRenderer);
         SyncEditorFontSizeBox();
 
         ApplyHotkeyBindings();
@@ -180,6 +178,10 @@ public partial class MainWindow : Window
         if (SkiaDemoAnchorable.IsVisible)
         {
             SkiaDemoAnchorable.Hide();
+        }
+        if (_presentationService.Snapshot.Title is null && PresentationAnchorable.IsVisible)
+        {
+            PresentationAnchorable.Hide();
         }
     }
 
@@ -294,6 +296,8 @@ public partial class MainWindow : Window
 
     private void OnClosed(object? sender, EventArgs e)
     {
+        _presentationService.SlideChanged -= OnPresentationChanged;
+        PresentationPanel.Dispose();
         _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
         _viewModel.CodeActionsReady -= OnCodeActionsReady;
         _viewModel.InlineRenameRequested -= OnInlineRenameRequested;
@@ -354,7 +358,6 @@ public partial class MainWindow : Window
             {
                 EditorTabControl.SelectedItem = _viewModel.ActiveTab;
             }
-            UpdatePresentationLineHighlight();
             UpdatePreviewToolbar();
         }
 
@@ -1048,39 +1051,32 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Binds the presentation overlay to the service and handles navigation events.
+    /// Opens the independent stage on a new deck. Appending slides never steals focus.
     /// </summary>
-    private void WirePresentationOverlay()
+    private void WirePresentationPanel()
     {
-        PresentationOverlay.Bind(_presentationService);
-        PresentationOverlay.NavigateRequested += (_, slide) =>
+        PresentationPanel.Bind(_presentationService);
+        PresentationPanel.OpenSourceRequested += (_, block) =>
         {
-            _viewModel.NavigateToFileLine(slide.FilePath, slide.Line);
-            UpdatePresentationLineHighlight();
+            if (block.FilePath is null) return;
+            _viewModel.NavigateToFileLine(block.FilePath, Math.Max(block.Line, block.HighlightLine));
+            ShowLayoutAnchorable(EditorAnchorable);
         };
-
-        PresentationOverlay.CloseRequested += (_, _) =>
-        {
-            UpdatePresentationLineHighlight();
-        };
+        _presentationService.SlideChanged += OnPresentationChanged;
     }
 
-    private void UpdatePresentationLineHighlight()
+    private Guid _visiblePresentationSession;
+
+    private void OnPresentationChanged(object? sender, EventArgs e)
     {
-        PresentationSlide? currentSlide = _presentationService.CurrentSlide;
-        OpenFileTab? activeTab = _viewModel.ActiveTab;
-
-        if (currentSlide is null ||
-            activeTab is null ||
-            !string.Equals(activeTab.FilePath, currentSlide.FilePath, StringComparison.OrdinalIgnoreCase))
+        if (Dispatcher.HasShutdownStarted) return;
+        Dispatcher.BeginInvoke(new Action(() =>
         {
-            _presentationLineHighlightRenderer.SetHighlightedLine(0);
-            CodeEditor.TextArea.TextView.InvalidateLayer(KnownLayer.Selection);
-            return;
-        }
-
-        _presentationLineHighlightRenderer.SetHighlightedLine(currentSlide.Line);
-        CodeEditor.TextArea.TextView.InvalidateLayer(KnownLayer.Selection);
+            PresentationSnapshot snapshot = _presentationService.Snapshot;
+            if (snapshot.Title is null || snapshot.SessionId == _visiblePresentationSession) return;
+            _visiblePresentationSession = snapshot.SessionId;
+            ShowLayoutAnchorable(PresentationAnchorable);
+        }));
     }
 
     /// <summary>

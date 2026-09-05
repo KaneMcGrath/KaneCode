@@ -1,124 +1,129 @@
 namespace KaneCode.Services.Ai;
 
-/// <summary>
-/// Represents a single slide in a presentation.
-/// </summary>
-internal sealed record PresentationSlide(string FilePath, int Line, string Text);
+internal sealed record PresentationBlock
+{
+    public string Kind { get; init; } = "text";
+    public string Title { get; init; } = "";
+    public string Text { get; init; } = "";
+    public string Detail { get; init; } = "";
+    public string Animation { get; init; } = "rise";
+    public double Delay { get; init; }
+    public int? TargetSlide { get; init; }
+    public string? FilePath { get; init; }
+    public int Line { get; init; } = 1;
+    public int HighlightLine { get; init; }
+    public byte[]? ImageData { get; init; }
+}
 
-/// <summary>
-/// Manages an interactive presentation session consisting of slides
-/// that navigate the editor to specific files and lines with explanatory text.
-/// </summary>
+internal sealed record PresentationSlide
+{
+    public string Title { get; init; } = "";
+    public string Text { get; init; } = "";
+    public string Layout { get; init; } = "cards";
+    public double Duration { get; init; } = 10;
+    public IReadOnlyList<PresentationBlock> Blocks { get; init; } = [];
+    public override string ToString() => Title;
+}
+
+internal sealed record PresentationSnapshot(Guid SessionId, string? Title, string Theme,
+    IReadOnlyList<PresentationSlide> Slides, int CurrentIndex)
+{
+    public PresentationSlide? CurrentSlide => CurrentIndex >= 0 && CurrentIndex < Slides.Count ? Slides[CurrentIndex] : null;
+}
+
+/// <summary>Thread-safe deck storage. Events are raised outside the lock; consumers marshal to their dispatcher.</summary>
 internal sealed class PresentationService
 {
+    private readonly object _gate = new();
     private readonly List<PresentationSlide> _slides = [];
+    private Guid _sessionId;
+    private string? _title;
+    private string _theme = "midnight";
     private int _currentIndex = -1;
 
-    /// <summary>Title of the active presentation, or null if no presentation is active.</summary>
-    public string? Title { get; private set; }
-
-    /// <summary>Whether a presentation is currently active.</summary>
-    public bool IsActive => Title is not null;
-
-    /// <summary>All slides in the current presentation.</summary>
-    public IReadOnlyList<PresentationSlide> Slides => _slides;
-
-    /// <summary>Zero-based index of the currently displayed slide, or -1 if none.</summary>
-    public int CurrentIndex => _currentIndex;
-
-    /// <summary>The currently displayed slide, or null.</summary>
-    public PresentationSlide? CurrentSlide =>
-        _currentIndex >= 0 && _currentIndex < _slides.Count ? _slides[_currentIndex] : null;
-
-    /// <summary>Raised when the active slide changes (including on new/close).</summary>
     public event EventHandler? SlideChanged;
 
-    /// <summary>
-    /// Starts a new presentation, discarding any existing one.
-    /// </summary>
-    public void NewPresentation(string title)
+    public PresentationSnapshot Snapshot
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return new(_sessionId, _title, _theme, _slides.ToArray(), _currentIndex);
+            }
+        }
+    }
+
+    public void NewPresentation(string title, string theme = "midnight")
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
-
-        Title = title;
-        _slides.Clear();
-        _currentIndex = -1;
+        lock (_gate)
+        {
+            _sessionId = Guid.NewGuid();
+            _title = title;
+            _theme = theme;
+            _slides.Clear();
+            _currentIndex = -1;
+        }
         SlideChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    /// <summary>
-    /// Adds a slide to the end of the presentation.
-    /// The current slide remains unchanged unless this is the first slide.
-    /// </summary>
-    public void AddSlide(string filePath, int line, string text)
+    public int AddSlide(PresentationSlide slide, Guid sessionId)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
-        ArgumentException.ThrowIfNullOrWhiteSpace(text);
-
-        PresentationSlide slide = new(filePath, Math.Max(0, line), text);
-        _slides.Add(slide);
-
-        if (_currentIndex < 0)
+        ArgumentNullException.ThrowIfNull(slide);
+        int count;
+        lock (_gate)
         {
-            _currentIndex = 0;
+            if (_title is null || sessionId != _sessionId)
+                throw new InvalidOperationException("The presentation was closed or replaced. Call presentation_new and add the slide again.");
+            if (_slides.Count >= 100)
+                throw new InvalidOperationException("A presentation can contain at most 100 slides.");
+            long assetBytes = _slides.Sum(existing => existing.Blocks.Sum(block => (long)(block.ImageData?.Length ?? 0)));
+            if (assetBytes + slide.Blocks.Sum(block => (long)(block.ImageData?.Length ?? 0)) > 64 * 1024 * 1024)
+                throw new InvalidOperationException("Presentation image assets exceed the 64 MB deck limit. Use smaller images or fewer slides.");
+            _slides.Add(slide);
+            if (_currentIndex < 0) _currentIndex = 0;
+            count = _slides.Count;
         }
-
         SlideChanged?.Invoke(this, EventArgs.Empty);
+        return count;
     }
 
-    /// <summary>
-    /// Moves to the next slide. Returns false if already at the last slide.
-    /// </summary>
-    public bool MoveNext()
-    {
-        if (_currentIndex >= _slides.Count - 1)
-        {
-            return false;
-        }
+    public bool MoveNext() => Move(1);
+    public bool MoveBack() => Move(-1);
 
-        _currentIndex++;
+    private bool Move(int offset)
+    {
+        lock (_gate)
+        {
+            int index = _currentIndex + offset;
+            if (index < 0 || index >= _slides.Count) return false;
+            _currentIndex = index;
+        }
         SlideChanged?.Invoke(this, EventArgs.Empty);
         return true;
     }
 
-    /// <summary>
-    /// Moves to the previous slide. Returns false if already at the first slide.
-    /// </summary>
-    public bool MoveBack()
-    {
-        if (_currentIndex <= 0)
-        {
-            return false;
-        }
-
-        _currentIndex--;
-        SlideChanged?.Invoke(this, EventArgs.Empty);
-        return true;
-    }
-
-    /// <summary>
-    /// Navigates to a specific slide by index.
-    /// </summary>
     public bool GoToSlide(int index)
     {
-        if (index < 0 || index >= _slides.Count)
+        lock (_gate)
         {
-            return false;
+            if (index < 0 || index >= _slides.Count) return false;
+            _currentIndex = index;
         }
-
-        _currentIndex = index;
         SlideChanged?.Invoke(this, EventArgs.Empty);
         return true;
     }
 
-    /// <summary>
-    /// Closes the active presentation and clears all slides.
-    /// </summary>
     public void Close()
     {
-        Title = null;
-        _slides.Clear();
-        _currentIndex = -1;
+        lock (_gate)
+        {
+            _sessionId = Guid.NewGuid();
+            _title = null;
+            _slides.Clear();
+            _currentIndex = -1;
+        }
         SlideChanged?.Invoke(this, EventArgs.Empty);
     }
 }

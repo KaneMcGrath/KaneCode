@@ -83,8 +83,15 @@ KaneCode's AI agent supports OpenAI-compatible APIs, Anthropic-compatible Messag
 - **Git init** with automatic `.gitignore` creation
 
 ## Presentation system
-- Create slide-based presentations directly from the AI agent
-- Full-screen overlay for presenting
+
+- Dedicated dockable **Presentation** panel, available from the View menu; floats independently of the editor
+- Agents compose preset layouts with `presentation_new` and `presentation_add_slide`: title, cards, flow, compare, code and media
+- Real-time Skia playback with staggered entrances, play/pause, seek, replay and reduced motion
+- Clickable explanations and slide branches, captured code excerpts with highlighted search matches, project images and inline SVG
+- Selectable text and keyboard-accessible interactions in Details; opening source is an explicit user action
+- Export the current frame as a 1080p PNG
+
+See [presentation authoring](docs/presentations.md) for tool examples and limits.
 
 ## UI & theming
 - Fully themed with **AvalonDock** (dockable tool windows)

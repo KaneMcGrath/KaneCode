@@ -14,7 +14,13 @@ internal sealed class PresentationNewTool : IAgentTool
             "properties": {
                 "title": {
                     "type": "string",
+                    "maxLength": 120,
                     "description": "The title of the presentation."
+                },
+                "theme": {
+                    "type": "string",
+                    "enum": ["midnight", "paper", "ocean"],
+                    "description": "Coordinated stage colors. Default midnight."
                 }
             },
             "required": ["title"]
@@ -34,22 +40,27 @@ internal sealed class PresentationNewTool : IAgentTool
     public string Category => "Presentation";
 
     public string Description =>
-        "Creates a new interactive presentation to explain topics in the codebase. " +
-        "Call this before adding slides. Any existing presentation is replaced.";
+        "Opens a dedicated, dockable Presentation panel for an animated codebase walkthrough. " +
+        "Call this, then presentation_add_slide with title and preset content. " +
+        "The user controls playback, scrubbing and interactive details. Any existing presentation is replaced.";
 
     public JsonElement ParametersSchema => Schema;
 
     public Task<ToolCallResult> ExecuteAsync(JsonElement arguments, CancellationToken cancellationToken = default)
     {
-        if (!arguments.TryGetProperty("title", out JsonElement titleElement) ||
-            string.IsNullOrWhiteSpace(titleElement.GetString()))
+        try
         {
-            return Task.FromResult(ToolCallResult.Fail("Missing required parameter: title"));
+            cancellationToken.ThrowIfCancellationRequested();
+            if (arguments.ValueKind != JsonValueKind.Object) throw new ArgumentException("Presentation must be an object.");
+            string title = PresentationAddSlideTool.ReadString(arguments, "title", 120);
+            ArgumentException.ThrowIfNullOrWhiteSpace(title);
+            string theme = PresentationAddSlideTool.ReadChoice(arguments, "theme", "midnight", "midnight", "paper", "ocean");
+            _presentationService.NewPresentation(title, theme);
+            return Task.FromResult(ToolCallResult.Ok($"Presentation created: \"{title}\". Add slides with presentation_add_slide. Start with a title, then flow/cards, code, and a recap."));
         }
-
-        string title = titleElement.GetString()!.Trim();
-        _presentationService.NewPresentation(title);
-
-        return Task.FromResult(ToolCallResult.Ok($"Presentation created: \"{title}\". Add slides with presentation_add_slide."));
+        catch (ArgumentException ex)
+        {
+            return Task.FromResult(ToolCallResult.Fail(ex.Message));
+        }
     }
 }
