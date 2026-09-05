@@ -10,8 +10,10 @@
                 Background="{DynamicResource AiChatHeaderBackground}"
                 BorderBrush="{DynamicResource AiChatBorder}" BorderThickness="0,0,0,1">
             <DockPanel>
+                <!-- Do not query the in-process terminal HWND through UI Automation here.
+                     AvalonDock reparents this visual during docking and those calls can block the dispatcher. -->
                 <Button x:Name="CopyButton" DockPanel.Dock="Right" Content="Copy" Padding="8,2"
-                        Visibility="Collapsed"
+                        ToolTip="Copy selected terminal text"
                         IsTabStop="False" Click="CopyButton_Click" />
                 <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
                     <Button Content="Clear" Padding="8,2"
