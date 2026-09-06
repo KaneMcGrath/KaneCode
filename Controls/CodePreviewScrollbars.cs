@@ -1,6 +1,10 @@
 using ICSharpCode.AvalonEdit;
 using ICSharpCode.AvalonEdit.Document;
+using ICSharpCode.AvalonEdit.Highlighting;
 using ICSharpCode.AvalonEdit.Rendering;
+using KaneCode.Services;
+using Microsoft.CodeAnalysis.Classification;
+using System.ComponentModel;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
@@ -18,8 +22,11 @@ public sealed class CodePreviewScrollbars : Control
         new PropertyMetadata(null, OnEditorChanged));
 
     private readonly DispatcherTimer _refreshTimer;
+    private static readonly DependencyPropertyDescriptor SyntaxHighlightingDescriptor =
+        DependencyPropertyDescriptor.FromProperty(TextEditor.SyntaxHighlightingProperty, typeof(TextEditor));
     private TextEditor? _attachedEditor;
     private DrawingGroup? _preview;
+    private IReadOnlyList<ClassifiedSpan>? _classifications;
     private double _dragOffset;
 
     public TextEditor? Editor
@@ -60,6 +67,7 @@ public sealed class CodePreviewScrollbars : Control
         _attachedEditor = Editor;
         _attachedEditor.TextChanged += OnTextChanged;
         _attachedEditor.DocumentChanged += OnTextChanged;
+        SyntaxHighlightingDescriptor.AddValueChanged(_attachedEditor, OnTextChanged);
         _attachedEditor.TextArea.TextView.ScrollOffsetChanged += OnViewportChanged;
         _attachedEditor.TextArea.TextView.VisualLinesChanged += OnViewportChanged;
         ScheduleRefresh();
@@ -72,17 +80,34 @@ public sealed class CodePreviewScrollbars : Control
         {
             _attachedEditor.TextChanged -= OnTextChanged;
             _attachedEditor.DocumentChanged -= OnTextChanged;
+            SyntaxHighlightingDescriptor.RemoveValueChanged(_attachedEditor, OnTextChanged);
             _attachedEditor.TextArea.TextView.ScrollOffsetChanged -= OnViewportChanged;
             _attachedEditor.TextArea.TextView.VisualLinesChanged -= OnViewportChanged;
             _attachedEditor = null;
         }
         ReleaseMouseCapture();
         _preview = null;
+        _classifications = null;
         InvalidateVisual();
     }
 
     private void OnTextChanged(object? sender, EventArgs e) => ScheduleRefresh();
-    private void OnViewportChanged(object? sender, EventArgs e) => InvalidateVisual();
+    private RoslynClassificationColorizer? ClassificationColorizer =>
+        _attachedEditor?.TextArea.TextView.LineTransformers.OfType<RoslynClassificationColorizer>().FirstOrDefault();
+
+    private void OnViewportChanged(object? sender, EventArgs e)
+    {
+        if (!ReferenceEquals(_classifications, ClassificationColorizer?.ClassifiedSpans))
+            ScheduleRefresh();
+        InvalidateVisual();
+    }
+
+    protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.Property == ForegroundProperty || e.Property == BackgroundProperty)
+            ScheduleRefresh();
+    }
 
     private void ScheduleRefresh()
     {
@@ -103,6 +128,13 @@ public sealed class CodePreviewScrollbars : Control
         }
 
         DrawingGroup drawing = new DrawingGroup();
+        // Reuse AvalonEdit's cached multiline state, including comments and strings
+        // that start on lines omitted from the downsampled preview. The editor owns it.
+        IHighlighter? highlighter = _attachedEditor?.TextArea.GetService(typeof(IHighlighter)) as IHighlighter;
+        Dictionary<HighlightingBrush, Brush> brushes = new Dictionary<HighlightingBrush, Brush>();
+        Dictionary<Brush, Brush> semanticBrushes = new Dictionary<Brush, Brush>();
+        _classifications = ClassificationColorizer?.ClassifiedSpans;
+        Brush defaultBrush = Foreground.CloneCurrentValue();
         using (DrawingContext context = drawing.Open())
         {
             // At most one sample per three device-independent pixels, with bounded
@@ -116,9 +148,52 @@ public sealed class CodePreviewScrollbars : Control
                 int lineNumber = 1 + (int)((long)row * document.LineCount / rows);
                 DocumentLine line = document.GetLineByNumber(lineNumber);
                 string text = document.GetText(line.Offset, Math.Min(line.Length, 100));
+                int[] columns = new int[text.Length + 1];
+                for (int index = 0; index < text.Length; index++)
+                    columns[index + 1] = columns[index] + (text[index] == '\t' ? 4 : 1);
                 text = text.Replace("\t", "    ");
                 FormattedText formatted = new FormattedText(text, CultureInfo.InvariantCulture,
-                    FlowDirection.LeftToRight, typeface, 3, Brushes.White, pixelsPerDip);
+                    FlowDirection.LeftToRight, typeface, 3, defaultBrush, pixelsPerDip);
+                if (highlighter != null && text.Length > 0)
+                {
+                    HighlightedLine highlighted = highlighter.HighlightLine(lineNumber);
+                    foreach (HighlightedSection section in highlighted.Sections)
+                    {
+                        int start = Math.Clamp(section.Offset - line.Offset, 0, columns.Length - 1);
+                        int end = Math.Clamp(section.Offset + section.Length - line.Offset, 0, columns.Length - 1);
+                        HighlightingBrush? foreground = section.Color.Foreground;
+                        if (end <= start || foreground == null)
+                            continue;
+                        if (!brushes.TryGetValue(foreground, out Brush? brush))
+                        {
+                            // Clone so freezing our drawing never freezes editor/theme resources.
+                            brush = foreground.GetBrush(null).CloneCurrentValue();
+                            brushes.Add(foreground, brush);
+                        }
+                        formatted.SetForegroundBrush(brush, columns[start], columns[end] - columns[start]);
+                    }
+                }
+                if (_classifications != null)
+                {
+                    int first = RoslynClassificationColorizer.FindFirstSpanAtOrAfter(line.Offset, _classifications);
+                    for (int index = first; index < _classifications.Count; index++)
+                    {
+                        ClassifiedSpan span = _classifications[index];
+                        if (span.TextSpan.Start >= line.Offset + columns.Length - 1)
+                            break;
+                        int start = Math.Clamp(span.TextSpan.Start - line.Offset, 0, columns.Length - 1);
+                        int end = Math.Clamp(span.TextSpan.End - line.Offset, 0, columns.Length - 1);
+                        Brush? source = RoslynClassificationColorizer.GetBrushForClassification(span.ClassificationType);
+                        if (end <= start || source == null)
+                            continue;
+                        if (!semanticBrushes.TryGetValue(source, out Brush? brush))
+                        {
+                            brush = source.CloneCurrentValue();
+                            semanticBrushes.Add(source, brush);
+                        }
+                        formatted.SetForegroundBrush(brush, columns[start], columns[end] - columns[start]);
+                    }
+                }
                 context.DrawText(formatted, new Point(4, (lineNumber - 1) * lineHeight));
             }
         }
@@ -148,19 +223,8 @@ public sealed class CodePreviewScrollbars : Control
         drawingContext.DrawRectangle(Background, null, new Rect(RenderSize));
         if (_preview != null)
         {
-            // Use the cached drawing as an opacity mask so theme changes need no rebuild.
-            DrawingBrush mask = new DrawingBrush(_preview)
-            {
-                Stretch = Stretch.None,
-                AlignmentX = AlignmentX.Left,
-                AlignmentY = AlignmentY.Top,
-                ViewboxUnits = BrushMappingMode.Absolute,
-                Viewbox = new Rect(RenderSize)
-            };
             drawingContext.PushOpacity(0.65);
-            drawingContext.PushOpacityMask(mask);
-            drawingContext.DrawRectangle(Foreground, null, new Rect(RenderSize));
-            drawingContext.Pop();
+            drawingContext.DrawDrawing(_preview);
             drawingContext.Pop();
         }
         Rect viewport = GetViewport();

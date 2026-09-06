@@ -1,5 +1,6 @@
 using ICSharpCode.AvalonEdit;
 using ICSharpCode.AvalonEdit.Document;
+using ICSharpCode.AvalonEdit.Highlighting;
 using KaneCode.Controls;
 using System.Runtime.ExceptionServices;
 using System.Windows;
@@ -37,6 +38,13 @@ public class CodePreviewScrollbarsTests
                 window.Show();
                 DrainDispatcher();
                 byte[] populated = Render(preview);
+                Assert.False(HasColoredPixels(populated));
+                editor.SyntaxHighlighting = HighlightingManager.Instance.GetDefinition("C#");
+                DrainDispatcher();
+                Assert.True(HasColoredPixels(Render(preview)));
+                editor.SyntaxHighlighting = null;
+                DrainDispatcher();
+                Assert.False(HasColoredPixels(Render(preview)));
                 editor.Document = new TextDocument();
                 DrainDispatcher();
                 byte[] empty = Render(preview);
@@ -80,6 +88,17 @@ public class CodePreviewScrollbarsTests
         byte[] pixels = new byte[width * height * 4];
         bitmap.CopyPixels(pixels, width * 4, 0);
         return pixels;
+    }
+
+    private static bool HasColoredPixels(byte[] pixels)
+    {
+        for (int index = 0; index < pixels.Length; index += 4)
+        {
+            if (Math.Abs(pixels[index] - pixels[index + 1]) > 10 ||
+                Math.Abs(pixels[index + 1] - pixels[index + 2]) > 10)
+                return true;
+        }
+        return false;
     }
 
     private static void DrainDispatcher()

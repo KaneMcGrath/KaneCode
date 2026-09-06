@@ -19,6 +19,8 @@ internal sealed class RoslynClassificationColorizer : DocumentColorizingTransfor
     private string? _filePath;
     private IReadOnlyList<ClassifiedSpan> _classifiedSpans = [];
 
+    internal IReadOnlyList<ClassifiedSpan> ClassifiedSpans => _classifiedSpans;
+
     /// <summary>
     /// Caches resolved theme brushes per classification type so per-line colorization
     /// does not perform a WPF resource lookup for every span on every line.
@@ -169,7 +171,7 @@ internal sealed class RoslynClassificationColorizer : DocumentColorizingTransfor
     /// after <paramref name="lineStart"/> (i.e. the first span that can intersect a line
     /// starting at that offset). Returns <c>spans.Count</c> when no span qualifies.
     /// </summary>
-    private static int FindFirstSpanAtOrAfter(int lineStart, IReadOnlyList<ClassifiedSpan> spans)
+    internal static int FindFirstSpanAtOrAfter(int lineStart, IReadOnlyList<ClassifiedSpan> spans)
     {
         int low = 0;
         int high = spans.Count - 1;
@@ -192,7 +194,7 @@ internal sealed class RoslynClassificationColorizer : DocumentColorizingTransfor
         return result;
     }
 
-    private static Brush? GetBrushForClassification(string classificationType)
+    internal static Brush? GetBrushForClassification(string classificationType)
     {
         if (s_brushCache.TryGetValue(classificationType, out Brush? cached))
         {
