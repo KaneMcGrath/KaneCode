@@ -187,7 +187,15 @@ internal static class HotkeyManager
         Register(HotkeyAction.OpenOptions, "Options", Key.None, ModifierKeys.None);
         Register(HotkeyAction.Exit, "Exit", Key.None, ModifierKeys.None);
         Register(HotkeyAction.BuildProject, "Build Project", Key.B, ModifierKeys.Control);
-        Register(HotkeyAction.RunProject, "Run Project", Key.F5, ModifierKeys.None);
+        Register(HotkeyAction.RunProject, "Run Without Debugging", Key.F5, ModifierKeys.Control);
+        Register(HotkeyAction.StartDebugging, "Start / Continue Debugging", Key.F5, ModifierKeys.None);
+        Register(HotkeyAction.StopDebugging, "Stop Debugging", Key.F5, ModifierKeys.Shift);
+        Register(HotkeyAction.PauseDebugging, "Pause Debugging", Key.Cancel, ModifierKeys.Control | ModifierKeys.Alt);
+        Register(HotkeyAction.StepOver, "Step Over", Key.F10, ModifierKeys.None);
+        Register(HotkeyAction.StepInto, "Step Into", Key.F11, ModifierKeys.None);
+        Register(HotkeyAction.StepOut, "Step Out", Key.F11, ModifierKeys.Shift);
+        Register(HotkeyAction.ToggleBreakpoint, "Toggle Breakpoint", Key.F9, ModifierKeys.None);
+        Register(HotkeyAction.RunToCursor, "Run to Cursor", Key.F10, ModifierKeys.Control);
         Register(HotkeyAction.CancelBuild, "Cancel Build", Key.None, ModifierKeys.None);
     }
 

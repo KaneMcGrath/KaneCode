@@ -1,0 +1,139 @@
+<UserControl x:Class="KaneCode.Controls.DebuggerPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:models="clr-namespace:KaneCode.Models"
+             Background="{DynamicResource WindowBackground}" Foreground="{DynamicResource WindowForeground}">
+    <UserControl.Resources>
+        <HierarchicalDataTemplate DataType="{x:Type models:DebugVariable}" ItemsSource="{Binding Children}">
+            <TextBlock Text="{Binding Display}" ToolTip="{Binding Type}" />
+        </HierarchicalDataTemplate>
+        <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Margin" Value="2" />
+            <Setter Property="Padding" Value="7,3" />
+        </Style>
+        <Style TargetType="TreeView">
+            <Setter Property="Background" Value="{DynamicResource ControlBackground}" />
+            <Setter Property="Foreground" Value="{DynamicResource WindowForeground}" />
+        </Style>
+        <Style TargetType="TextBox">
+            <Setter Property="Background" Value="{DynamicResource ControlBackground}" />
+            <Setter Property="Foreground" Value="{DynamicResource WindowForeground}" />
+            <Setter Property="Padding" Value="4" />
+        </Style>
+    </UserControl.Resources>
+    <DockPanel Margin="4">
+        <WrapPanel DockPanel.Dock="Top">
+            <Button Content="Start / Continue" Command="{Binding StartCommand}" ToolTip="F5" />
+            <Button Content="Pause" Command="{Binding PauseCommand}" ToolTip="Ctrl+Alt+Break" />
+            <Button Content="Stop" Command="{Binding StopCommand}" ToolTip="Shift+F5; attached processes are detached" />
+            <Button Content="Restart" Command="{Binding RestartCommand}" />
+            <Button Content="Step Over" Command="{Binding StepOverCommand}" ToolTip="F10" />
+            <Button Content="Step Into" Command="{Binding StepIntoCommand}" ToolTip="F11" />
+            <Button Content="Step Out" Command="{Binding StepOutCommand}" ToolTip="Shift+F11" />
+            <Button Content="Detach" Command="{Binding DetachCommand}" />
+            <TextBlock Text="{Binding Status}" Margin="10,5" TextWrapping="Wrap" VerticalAlignment="Center" />
+        </WrapPanel>
+        <TabControl>
+            <TabItem Header="Locals and Call Stack">
+                <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="2*" /><ColumnDefinition Width="5" /><ColumnDefinition Width="3*" /></Grid.ColumnDefinitions>
+                    <DockPanel>
+                        <ComboBox DockPanel.Dock="Top" ItemsSource="{Binding Threads}" SelectedItem="{Binding SelectedThread}" DisplayMemberPath="Name" ToolTip="Select a thread" Margin="2" />
+                        <ListBox ItemsSource="{Binding Frames}" SelectedItem="{Binding SelectedFrame}" Background="{DynamicResource ControlBackground}" Foreground="{DynamicResource WindowForeground}">
+                            <ListBox.ItemTemplate><DataTemplate><StackPanel><TextBlock Text="{Binding Name}" /><TextBlock Text="{Binding Location}" Opacity="0.7" /></StackPanel></DataTemplate></ListBox.ItemTemplate>
+                        </ListBox>
+                    </DockPanel>
+                    <GridSplitter Grid.Column="1" Width="5" HorizontalAlignment="Stretch" />
+                    <DockPanel Grid.Column="2">
+                        <DockPanel DockPanel.Dock="Bottom" IsEnabled="{Binding CanInspect}">
+                            <Button DockPanel.Dock="Right" Content="Set Value" Command="{Binding SetVariableCommand}" />
+                            <TextBox Text="{Binding NewVariableValue, UpdateSourceTrigger=PropertyChanged}" ToolTip="New C# value for the selected variable" />
+                        </DockPanel>
+                        <TreeView ItemsSource="{Binding Variables}" TreeViewItem.Expanded="Variable_Expanded" SelectedItemChanged="Variables_SelectedItemChanged">
+                            <TreeView.ItemContainerStyle>
+                                <Style TargetType="TreeViewItem">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding ParentReference}" Value="0"><Setter Property="IsExpanded" Value="True" /></DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TreeView.ItemContainerStyle>
+                        </TreeView>
+                    </DockPanel>
+                </Grid>
+            </TabItem>
+            <TabItem Header="Watch">
+                <DockPanel>
+                    <DockPanel DockPanel.Dock="Top">
+                        <Button DockPanel.Dock="Right" Content="Add Watch" Command="{Binding AddWatchCommand}" />
+                        <Button DockPanel.Dock="Right" Content="Remove" Command="{Binding RemoveWatchCommand}" CommandParameter="{Binding SelectedItem, ElementName=WatchTree}" />
+                        <TextBox Text="{Binding WatchExpression, UpdateSourceTrigger=PropertyChanged}" ToolTip="C# expression evaluated in the selected stack frame" />
+                    </DockPanel>
+                    <TreeView x:Name="WatchTree" ItemsSource="{Binding Watches}" TreeViewItem.Expanded="Variable_Expanded" />
+                </DockPanel>
+            </TabItem>
+            <TabItem Header="Breakpoints">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal">
+                        <Button Content="Remove" Command="{Binding RemoveBreakpointCommand}" CommandParameter="{Binding SelectedItem, ElementName=BreakpointGrid}" />
+                        <Button Content="Remove All" Command="{Binding ClearBreakpointsCommand}" />
+                        <TextBlock Text="F9 or click the editor gutter to toggle a breakpoint. Double-click a source path to navigate." Margin="8,5" />
+                    </StackPanel>
+                    <DataGrid x:Name="BreakpointGrid" ItemsSource="{Binding Breakpoints}" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" MouseDoubleClick="Breakpoint_DoubleClick">
+                        <DataGrid.Columns>
+                            <DataGridCheckBoxColumn Header="Enabled" Binding="{Binding Enabled, UpdateSourceTrigger=PropertyChanged}" />
+                            <DataGridTextColumn Header="File" Binding="{Binding FilePath}" IsReadOnly="True" Width="2*" />
+                            <DataGridTextColumn Header="Line" Binding="{Binding Line}" IsReadOnly="True" Width="55" />
+                            <DataGridTextColumn Header="Condition (C#)" Binding="{Binding Condition}" Width="*" />
+                            <DataGridTextColumn Header="Status" Binding="{Binding Message}" IsReadOnly="True" Width="*" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </TabItem>
+            <TabItem Header="Exceptions / Functions">
+                <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition /></Grid.ColumnDefinitions>
+                    <StackPanel Margin="6">
+                        <TextBlock Text="Break on exceptions (available after starting a session):" TextWrapping="Wrap" />
+                        <ItemsControl ItemsSource="{Binding ExceptionFilters}"><ItemsControl.ItemTemplate><DataTemplate>
+                            <CheckBox Content="{Binding Label}" IsChecked="{Binding Enabled}" Margin="4" />
+                        </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+                    </StackPanel>
+                    <DockPanel Grid.Column="1" Margin="6">
+                        <TextBlock DockPanel.Dock="Top" Text="Function breakpoints: one fully qualified method per line" />
+                        <Button DockPanel.Dock="Bottom" Content="Apply Function Breakpoints" Command="{Binding ApplyFunctionsCommand}" />
+                        <TextBox Text="{Binding FunctionBreakpoints, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" />
+                    </DockPanel>
+                </Grid>
+            </TabItem>
+            <TabItem Header="Debug Console">
+                <DockPanel>
+                    <DockPanel DockPanel.Dock="Bottom">
+                        <Button DockPanel.Dock="Right" Content="Evaluate" Command="{Binding EvaluateCommand}" />
+                        <Button DockPanel.Dock="Right" Content="Clear" Command="{Binding ClearOutputCommand}" />
+                        <TextBox Text="{Binding ConsoleExpression, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanInspect}" ToolTip="Evaluate C# while paused; expressions may execute code and change program state" KeyDown="Console_KeyDown" />
+                    </DockPanel>
+                    <TextBox Text="{Binding Output, Mode=OneWay}" IsReadOnly="True" FontFamily="Consolas" FontSize="12" TextWrapping="NoWrap" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" TextChanged="Output_TextChanged" />
+                </DockPanel>
+            </TabItem>
+            <TabItem Header="Settings / Attach">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="8">
+                        <StackPanel IsEnabled="{Binding CanConfigure}">
+                            <TextBlock Text="Debugger executable (optional). Leave empty to download and install NetCoreDbg automatically on first use." TextWrapping="Wrap" />
+                            <DockPanel Margin="0,4"><Button DockPanel.Dock="Right" Content="Browse..." Click="BrowseAdapter_Click" /><TextBox Text="{Binding AdapterPath, UpdateSourceTrigger=LostFocus}" /></DockPanel>
+                            <CheckBox Content="Just My Code" IsChecked="{Binding JustMyCode}" Margin="2" />
+                            <CheckBox Content="Stop at entry" IsChecked="{Binding StopAtEntry}" Margin="2" />
+                            <StackPanel Orientation="Horizontal" Margin="0,8">
+                                <TextBlock Text="Attach to .NET process ID:" VerticalAlignment="Center" />
+                                <TextBox Text="{Binding AttachProcessId, UpdateSourceTrigger=PropertyChanged}" Width="100" Margin="6,0" />
+                                <Button Content="Attach" Command="{Binding AttachCommand}" />
+                            </StackPanel>
+                        </StackPanel>
+                        <TextBlock Text="Start uses the selected Build Target, configuration, and launch profile. Open modified files are saved before building. Use Debug configuration for reliable stepping and locals. Source editing is locked during debugging." TextWrapping="Wrap" Margin="0,4" />
+                        <TextBlock Text="This debugger supports managed .NET applications. Native/mixed debugging, Hot Reload, time-travel debugging, and interactive console input are not implemented. Stopping an attached session detaches and leaves the process running." TextWrapping="Wrap" Margin="0,4" />
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+        </TabControl>
+    </DockPanel>
+</UserControl>

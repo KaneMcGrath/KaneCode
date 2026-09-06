@@ -25,7 +25,7 @@ namespace KaneCode.ViewModels;
 /// <summary>
 /// Main view model that orchestrates project loading, file opening, editing, and saving.
 /// </summary>
-internal sealed class MainViewModel : ObservableObject, IDisposable
+internal sealed partial class MainViewModel : ObservableObject, IDisposable
 {
     private enum BuildOperation
     {
@@ -193,6 +193,10 @@ internal sealed class MainViewModel : ObservableObject, IDisposable
 
     public MainViewModel()
     {
+        Debugger = new DebuggerViewModel(PrepareDebugLaunchAsync, () => !_buildService.IsRunning, NavigateToFileLine);
+        ToggleBreakpointCommand = new RelayCommand(_ => ToggleDebugBreakpoint(), _ => ActiveTab is not null && _editor is not null && File.Exists(ActiveTab.FilePath));
+        RunToCursorCommand = new RelayCommand(async _ => await Debugger.GuardAsync(() => Debugger.RunToCursorAsync(ActiveTab!.FilePath, _editor!.TextArea.Caret.Line)),
+            _ => Debugger.CanInspect && ActiveTab is not null && _editor is not null);
         _completionProvider = new RoslynCompletionProvider(_roslynService);
         _navigationService = new RoslynNavigationService(_roslynService);
         _quickInfoService = new RoslynQuickInfoService(_roslynService);
@@ -5250,9 +5254,9 @@ internal sealed class MainViewModel : ObservableObject, IDisposable
         }
     }
 
-    private bool CanBuild() => SelectedBuildTarget is not null && !_buildService.IsRunning;
+    private bool CanBuild() => SelectedBuildTarget is not null && !_buildService.IsRunning && !Debugger.IsActive;
 
-    private bool CanRunProject() => SelectedBuildTarget is not null && (!_buildService.IsRunning || _isProjectRunInProgress);
+    private bool CanRunProject() => SelectedBuildTarget is not null && !Debugger.IsActive && (!_buildService.IsRunning || _isProjectRunInProgress);
 
     /// <summary>
     /// Selects the specified build target from the Build menu submenu.
@@ -5555,6 +5559,7 @@ internal sealed class MainViewModel : ObservableObject, IDisposable
 
     public void Dispose()
     {
+        Debugger.Dispose();
         _buildService.OutputReceived -= OnBuildOutputReceived;
         _buildService.ProcessExited -= OnBuildProcessExited;
         _buildService.Dispose();

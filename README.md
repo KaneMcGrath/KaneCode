@@ -36,6 +36,16 @@ But it is capable of developing c# programs, and currently almost all KaneCode d
 - **Run** the built application with a **stop** button
 - **Error list** panel with clickable diagnostics
 
+## Debugging
+
+- Managed .NET debugging with automatic NetCoreDbg setup
+- Source and conditional breakpoints, pause/continue, stepping, and run to cursor
+- Call stacks, threads, expandable locals, watches, expression evaluation, and variable editing
+- Exception and function breakpoints, attach/detach, and restart
+- **F5** starts debugging; **Ctrl+F5** runs without debugging
+
+See the [debugger guide](docs/Debugger.md) for setup, shortcuts, launch profiles, and current limitations.
+
 ## AI Agent
 
 KaneCode's AI agent supports OpenAI-compatible APIs, Anthropic-compatible Messages APIs (including llama.cpp), and Google Gemini, and uses a variety of tools to complete tasks.

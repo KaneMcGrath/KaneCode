@@ -130,6 +130,7 @@ public partial class MainWindow : Window
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
         _viewModel.AttachEditor(CodeEditor);
+        InitializeDebugger();
         SyncEditorFontSizeBox();
 
         ApplyHotkeyBindings();
@@ -1116,6 +1117,14 @@ public partial class MainWindow : Window
         AddWindowBinding(HotkeyAction.Exit, _viewModel.ExitCommand);
         AddWindowBinding(HotkeyAction.BuildProject, _viewModel.BuildCommand);
         AddWindowBinding(HotkeyAction.RunProject, _viewModel.RunCommand);
+        AddWindowBinding(HotkeyAction.StartDebugging, _viewModel.Debugger.StartCommand);
+        AddWindowBinding(HotkeyAction.StopDebugging, _viewModel.Debugger.StopCommand);
+        AddWindowBinding(HotkeyAction.PauseDebugging, _viewModel.Debugger.PauseCommand);
+        AddWindowBinding(HotkeyAction.StepOver, _viewModel.Debugger.StepOverCommand);
+        AddWindowBinding(HotkeyAction.StepInto, _viewModel.Debugger.StepIntoCommand);
+        AddWindowBinding(HotkeyAction.StepOut, _viewModel.Debugger.StepOutCommand);
+        AddWindowBinding(HotkeyAction.ToggleBreakpoint, _viewModel.ToggleBreakpointCommand);
+        AddWindowBinding(HotkeyAction.RunToCursor, _viewModel.RunToCursorCommand);
         AddWindowBinding(HotkeyAction.CancelBuild, _viewModel.CancelBuildCommand);
 
         // Editor-level bindings (need to go on the editor to intercept before AvalonEdit)

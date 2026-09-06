@@ -32,7 +32,15 @@ internal enum HotkeyAction
     Exit,
     BuildProject,
     RunProject,
-    CancelBuild
+    CancelBuild,
+    StartDebugging,
+    StopDebugging,
+    PauseDebugging,
+    StepOver,
+    StepInto,
+    StepOut,
+    ToggleBreakpoint,
+    RunToCursor
 }
 
 /// <summary>

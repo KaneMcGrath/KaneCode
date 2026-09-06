@@ -167,6 +167,22 @@ ResizeMode="CanResizeWithGrip">
                 <Separator />
                 <MenuItem Header="Customize _Launch Settings..." Click="BuildMenu_CustomizeLaunchSettings_Click" />
             </MenuItem>
+            <MenuItem Header="_Debug">
+                <MenuItem Header="Start / Continue" Command="{Binding Debugger.StartCommand}" InputGestureText="F5" />
+                <MenuItem Header="Start Without Debugging" Command="{Binding RunCommand}" InputGestureText="Ctrl+F5" />
+                <MenuItem Header="Pause" Command="{Binding Debugger.PauseCommand}" InputGestureText="Ctrl+Alt+Break" />
+                <MenuItem Header="Stop Debugging" Command="{Binding Debugger.StopCommand}" InputGestureText="Shift+F5" />
+                <MenuItem Header="Restart" Command="{Binding Debugger.RestartCommand}" />
+                <Separator />
+                <MenuItem Header="Step Over" Command="{Binding Debugger.StepOverCommand}" InputGestureText="F10" />
+                <MenuItem Header="Step Into" Command="{Binding Debugger.StepIntoCommand}" InputGestureText="F11" />
+                <MenuItem Header="Step Out" Command="{Binding Debugger.StepOutCommand}" InputGestureText="Shift+F11" />
+                <MenuItem Header="Run to Cursor" Command="{Binding RunToCursorCommand}" InputGestureText="Ctrl+F10" />
+                <Separator />
+                <MenuItem Header="Toggle Breakpoint" Command="{Binding ToggleBreakpointCommand}" InputGestureText="F9" />
+                <MenuItem Header="Delete All Breakpoints" Command="{Binding Debugger.ClearBreakpointsCommand}" />
+                <MenuItem Header="Debugger / Attach to Process..." Tag="{Binding ElementName=DebuggerAnchorable}" Click="ViewMenuPanel_Click" />
+            </MenuItem>
             <MenuItem Header="_Git">
                 <MenuItem Header="_Refresh Status" Command="{Binding RefreshGitStatusCommand}" />
                 <MenuItem Header="_Fetch" Command="{Binding FetchCommand}" />
@@ -232,6 +248,10 @@ ResizeMode="CanResizeWithGrip">
                                 BorderThickness="0"
                                 Command="{Binding DataContext.BuildCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                 ToolTip="Build selected target" />
+                        <Button Content="Debug" Padding="6,2" Margin="4,0,0,0"
+                                Background="Transparent" Foreground="{DynamicResource MenuForeground}" BorderThickness="0"
+                                Command="{Binding DataContext.Debugger.StartCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                ToolTip="Start or continue debugging (F5)" />
                         <!-- Run button: split button with integrated launch-profile dropdown -->
                         <StackPanel Orientation="Horizontal" Margin="4,0,0,0">
                             <Button Command="{Binding DataContext.RunCommand, RelativeSource={RelativeSource AncestorType=Window}}"
@@ -603,6 +623,9 @@ ResizeMode="CanResizeWithGrip">
                                 <controls:BuildOutputPanel x:Name="BuildOutput"
                                                            OutputEvents="{Binding BuildOutputEvents}"
                                                            BuildSummary="{Binding BuildSummary}" />
+                            </avalonDock:LayoutAnchorable>
+                            <avalonDock:LayoutAnchorable x:Name="DebuggerAnchorable" Title="Debugger" CanClose="False" CanHide="True" CanAutoHide="True" ContentId="DebuggerPane">
+                                <controls:DebuggerPanel x:Name="DebuggerPanel" DataContext="{Binding Debugger}" />
                             </avalonDock:LayoutAnchorable>
                             <avalonDock:LayoutAnchorable x:Name="FindReferencesAnchorable" Title="Find References"
                                                          CanClose="False"

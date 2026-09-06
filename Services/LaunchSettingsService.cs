@@ -13,6 +13,7 @@ internal sealed class LaunchProfile
     public string ExecutablePath { get; set; } = string.Empty;
     public bool LaunchBrowser { get; set; }
     public string LaunchUrl { get; set; } = string.Empty;
+    public string ApplicationUrl { get; set; } = string.Empty;
     public Dictionary<string, string> EnvironmentVariables { get; } = new(StringComparer.OrdinalIgnoreCase);
 }
 
@@ -62,7 +63,8 @@ internal static class LaunchSettingsService
                     WorkingDirectory = GetString(json, "workingDirectory"),
                     ExecutablePath = GetString(json, "executablePath"),
                     LaunchBrowser = GetBool(json, "launchBrowser"),
-                    LaunchUrl = GetString(json, "launchUrl")
+                    LaunchUrl = GetString(json, "launchUrl"),
+                    ApplicationUrl = GetString(json, "applicationUrl")
                 };
 
                 if (json["environmentVariables"] is JsonObject variables)
