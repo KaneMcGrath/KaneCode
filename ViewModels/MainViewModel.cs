@@ -91,8 +91,10 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable
     private CancellationTokenSource? _loadCts;
     private FileSystemWatcher? _explorerWatcher;
     private FileSystemWatcher? _projectFileWatcher;
+    private FileSystemWatcher? _gitStatusWatcher;
     private CancellationTokenSource? _explorerRefreshCts;
     private CancellationTokenSource? _projectFileRefreshCts;
+    private CancellationTokenSource? _gitStatusRefreshCts;
 
     /// <summary>Debounces git-gutter recomputation so typing does not diff the whole file per keystroke.</summary>
     private CancellationTokenSource? _gitGutterCts;
@@ -1252,6 +1254,107 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable
         _explorerWatcher.Renamed -= OnExplorerWatcherRenamed;
         _explorerWatcher.Dispose();
         _explorerWatcher = null;
+    }
+
+    /// <summary>
+    /// Watches the currently displayed Git worktree and queues a debounced status refresh
+    /// when files or Git metadata change on disk.
+    /// </summary>
+    private void ConfigureGitStatusWatcher(string? rootPath)
+    {
+        DisposeGitStatusWatcher();
+
+        if (string.IsNullOrWhiteSpace(rootPath) || !Directory.Exists(rootPath))
+        {
+            return;
+        }
+
+        try
+        {
+            _gitStatusWatcher = new FileSystemWatcher(rootPath)
+            {
+                IncludeSubdirectories = true,
+                NotifyFilter = NotifyFilters.LastWrite
+                    | NotifyFilters.FileName
+                    | NotifyFilters.DirectoryName
+            };
+
+            _gitStatusWatcher.Changed += OnGitStatusWatcherChanged;
+            _gitStatusWatcher.Created += OnGitStatusWatcherChanged;
+            _gitStatusWatcher.Deleted += OnGitStatusWatcherChanged;
+            _gitStatusWatcher.Renamed += OnGitStatusWatcherRenamed;
+            _gitStatusWatcher.EnableRaisingEvents = true;
+        }
+        catch (IOException ex)
+        {
+            Debug.WriteLine($"Could not watch Git worktree: {ex.Message}");
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            Debug.WriteLine($"Access denied watching Git worktree: {ex.Message}");
+        }
+    }
+
+    private void DisposeGitStatusWatcher()
+    {
+        if (_gitStatusWatcher is not null)
+        {
+            _gitStatusWatcher.EnableRaisingEvents = false;
+            _gitStatusWatcher.Changed -= OnGitStatusWatcherChanged;
+            _gitStatusWatcher.Created -= OnGitStatusWatcherChanged;
+            _gitStatusWatcher.Deleted -= OnGitStatusWatcherChanged;
+            _gitStatusWatcher.Renamed -= OnGitStatusWatcherRenamed;
+            _gitStatusWatcher.Dispose();
+            _gitStatusWatcher = null;
+        }
+
+        _gitStatusRefreshCts?.Cancel();
+        _gitStatusRefreshCts?.Dispose();
+        _gitStatusRefreshCts = null;
+    }
+
+    private void OnGitStatusWatcherChanged(object sender, FileSystemEventArgs e)
+    {
+        QueueGitStatusRefresh();
+    }
+
+    private void OnGitStatusWatcherRenamed(object sender, RenamedEventArgs e)
+    {
+        QueueGitStatusRefresh();
+    }
+
+    private void QueueGitStatusRefresh()
+    {
+        _gitStatusRefreshCts?.Cancel();
+        _gitStatusRefreshCts?.Dispose();
+
+        CancellationTokenSource refreshCts = new();
+        _gitStatusRefreshCts = refreshCts;
+        _ = RefreshGitStatusAfterDelayAsync(refreshCts);
+    }
+
+    private async Task RefreshGitStatusAfterDelayAsync(CancellationTokenSource refreshCts)
+    {
+        try
+        {
+            await Task.Delay(250, refreshCts.Token).ConfigureAwait(false);
+            if (refreshCts.IsCancellationRequested || !ReferenceEquals(_gitStatusRefreshCts, refreshCts))
+            {
+                return;
+            }
+
+            _ = Application.Current.Dispatcher.BeginInvoke(() =>
+            {
+                if (!refreshCts.IsCancellationRequested && ReferenceEquals(_gitStatusRefreshCts, refreshCts))
+                {
+                    RefreshGitStatus();
+                }
+            });
+        }
+        catch (OperationCanceledException)
+        {
+            // A newer file event superseded this pending refresh.
+        }
     }
 
     /// <summary>
@@ -4156,6 +4259,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable
         _selectedGitWorktree = null;
 
         _gitService.TryOpenRepository(path);
+        ConfigureGitStatusWatcher(_gitService.RepositoryWorkingDirectory);
         ApplyGitStatusToTree(_gitService.GetStatus());
         UpdateGitRepositoryState();
     }
@@ -4291,6 +4395,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
+        ConfigureGitStatusWatcher(_gitService.RepositoryWorkingDirectory);
         ApplyGitStatusToTree(_gitService.GetStatus());
         UpdateGitRepositoryState();
     }
@@ -4697,6 +4802,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable
             }
         }
 
+        ConfigureGitStatusWatcher(ChangesGitService.RepositoryWorkingDirectory);
         RefreshGitChangesLists();
         RefreshGitBranches();
         RefreshGitLog();

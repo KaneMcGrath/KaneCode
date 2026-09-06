@@ -342,7 +342,6 @@ ResizeMode="CanResizeWithGrip">
                                                       SelectedGitWorktree="{Binding SelectedGitWorktree, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                                       PanelStatusText="{Binding GitChangesStatusText}"
                                                       IsRepositoryOpen="{Binding IsGitRepositoryOpen}"
-                                                      RefreshRequested="GitChangesPanel_RefreshRequested"
                                                       FileOpenRequested="GitChangesPanel_FileOpenRequested" />
                         </avalonDock:LayoutAnchorable>
                     </avalonDock:LayoutAnchorablePane>

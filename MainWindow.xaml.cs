@@ -1750,11 +1750,6 @@ public partial class MainWindow : Window
         _viewModel.UpdateReferencePeek(item);
     }
 
-    private void GitChangesPanel_RefreshRequested(object? sender, EventArgs e)
-    {
-        _viewModel.RefreshGitStatusCommand.Execute(null);
-    }
-
     private void GitChangesPanel_AddModelRequested(object? sender, EventArgs e)
     {
         string? model = AiChatPanel.CurrentModel;

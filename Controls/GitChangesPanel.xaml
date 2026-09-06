@@ -8,17 +8,6 @@
                 Background="{DynamicResource ErrorListHeaderBackground}"
                 Padding="8,4">
             <DockPanel>
-                <Button x:Name="RefreshButton"
-                        DockPanel.Dock="Right"
-                        Content="⟳ Refresh"
-                        Padding="8,2"
-                        Margin="8,0,0,0"
-                        Click="RefreshButton_Click"
-                        Background="{DynamicResource PanelSecondaryBackground}"
-                        Foreground="{DynamicResource ErrorListHeaderForeground}"
-                        BorderThickness="0"
-                        Cursor="Hand"
-                        VerticalAlignment="Top" />
                 <StackPanel x:Name="SelectorPanel">
                     <StackPanel x:Name="WorktreeSelectorPanel"
                                 Orientation="Horizontal"

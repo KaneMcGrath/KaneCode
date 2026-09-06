@@ -149,9 +149,6 @@ public partial class GitChangesPanel : UserControl
     /// <summary>Raised when the user clicks the "+ Model" button to prepend the active AI model to the commit message.</summary>
     public event EventHandler? AddModelRequested;
 
-    /// <summary>Raised when the user clicks the Refresh button.</summary>
-    public event EventHandler? RefreshRequested;
-
     /// <summary>Raised when the user double-clicks a file entry to open it.</summary>
     public event EventHandler<GitChangesEntry>? FileOpenRequested;
 
@@ -331,11 +328,6 @@ public partial class GitChangesPanel : UserControl
         StagedSectionRow.Height = hasStagedChanges ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
         StagedSplitter.Visibility = hasStagedChanges ? Visibility.Visible : Visibility.Collapsed;
         StagedSection.Visibility = hasStagedChanges ? Visibility.Visible : Visibility.Collapsed;
-    }
-
-    private void RefreshButton_Click(object sender, RoutedEventArgs e)
-    {
-        RefreshRequested?.Invoke(this, EventArgs.Empty);
     }
 
     private void AddModelButton_Click(object sender, RoutedEventArgs e)
