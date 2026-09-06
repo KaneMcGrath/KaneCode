@@ -511,45 +511,52 @@ ResizeMode="CanResizeWithGrip">
                                                 <RowDefinition Height="Auto" />
                                             </Grid.RowDefinitions>
 
-                                            <avalonEdit:TextEditor x:Name="CodeEditor"
-                                                               Grid.Row="0"
-                                                               FontFamily="Cascadia Code, Consolas, Courier New"
-                                                               FontSize="14"
-                                                               ShowLineNumbers="True"
-                                                               LineNumbersForeground="{DynamicResource EditorLineNumbersForeground}"
-                                                               Background="{DynamicResource EditorBackground}"
-                                                               Foreground="{DynamicResource EditorForeground}"
-                                                               HorizontalScrollBarVisibility="Auto"
-                                                               VerticalScrollBarVisibility="Auto">
-                                                <avalonEdit:TextEditor.ContextMenu>
-                                                    <ContextMenu>
-                                                        <MenuItem Header="Cu_t" Click="EditorContextMenu_Cut"
-                                                                  InputGestureText="Ctrl+X" />
-                                                        <MenuItem Header="_Copy" Click="EditorContextMenu_Copy"
-                                                                  InputGestureText="Ctrl+C" />
-                                                        <MenuItem Header="_Paste" Click="EditorContextMenu_Paste"
-                                                                  InputGestureText="Ctrl+V" />
-                                                        <Separator />
-                                                        <MenuItem Header="_Undo" Click="EditorContextMenu_Undo"
-                                                                  InputGestureText="Ctrl+Z" />
-                                                        <MenuItem Header="_Redo" Click="EditorContextMenu_Redo"
-                                                                  InputGestureText="Ctrl+Y" />
-                                                        <Separator />
-                                                        <MenuItem Header="Go to _Definition" Click="EditorContextMenu_GoToDefinition"
-                                                                  InputGestureText="F12" />
-                                                        <MenuItem Header="Find _References" Click="EditorContextMenu_FindReferences"
-                                                                  InputGestureText="Shift+F12" />
-                                                        <MenuItem Header="Code _Actions" Click="EditorContextMenu_CodeActions"
-                                                                  InputGestureText="Ctrl+." />
-                                                        <MenuItem Header="_Rename" Click="EditorContextMenu_Rename"
-                                                                  InputGestureText="F2" />
-                                                        <MenuItem Header="_Extract Method" Click="EditorContextMenu_ExtractMethod"
-                                                                  InputGestureText="Ctrl+Shift+M" />
-                                                        <Separator />
-                                                        <MenuItem Header="Ask AI About _Selection" Click="EditorContextMenu_AskAboutSelection" />
-                                                    </ContextMenu>
-                                                </avalonEdit:TextEditor.ContextMenu>
-                                            </avalonEdit:TextEditor>
+                                            <DockPanel Grid.Row="0">
+                                                <controls:CodePreviewScrollbars DockPanel.Dock="Right"
+                                                    Editor="{Binding ElementName=CodeEditor}"
+                                                    Visibility="{Binding Visibility, ElementName=CodeEditor}"
+                                                    Background="{DynamicResource EditorBackground}"
+                                                    Foreground="{DynamicResource EditorForeground}" />
+                                                <avalonEdit:TextEditor x:Name="CodeEditor"
+                                                                   Grid.Row="0"
+                                                                   FontFamily="Cascadia Code, Consolas, Courier New"
+                                                                   FontSize="14"
+                                                                   ShowLineNumbers="True"
+                                                                   LineNumbersForeground="{DynamicResource EditorLineNumbersForeground}"
+                                                                   Background="{DynamicResource EditorBackground}"
+                                                                   Foreground="{DynamicResource EditorForeground}"
+                                                                   HorizontalScrollBarVisibility="Auto"
+                                                                   VerticalScrollBarVisibility="Hidden">
+                                                    <avalonEdit:TextEditor.ContextMenu>
+                                                        <ContextMenu>
+                                                            <MenuItem Header="Cu_t" Click="EditorContextMenu_Cut"
+                                                                      InputGestureText="Ctrl+X" />
+                                                            <MenuItem Header="_Copy" Click="EditorContextMenu_Copy"
+                                                                      InputGestureText="Ctrl+C" />
+                                                            <MenuItem Header="_Paste" Click="EditorContextMenu_Paste"
+                                                                      InputGestureText="Ctrl+V" />
+                                                            <Separator />
+                                                            <MenuItem Header="_Undo" Click="EditorContextMenu_Undo"
+                                                                      InputGestureText="Ctrl+Z" />
+                                                            <MenuItem Header="_Redo" Click="EditorContextMenu_Redo"
+                                                                      InputGestureText="Ctrl+Y" />
+                                                            <Separator />
+                                                            <MenuItem Header="Go to _Definition" Click="EditorContextMenu_GoToDefinition"
+                                                                      InputGestureText="F12" />
+                                                            <MenuItem Header="Find _References" Click="EditorContextMenu_FindReferences"
+                                                                      InputGestureText="Shift+F12" />
+                                                            <MenuItem Header="Code _Actions" Click="EditorContextMenu_CodeActions"
+                                                                      InputGestureText="Ctrl+." />
+                                                            <MenuItem Header="_Rename" Click="EditorContextMenu_Rename"
+                                                                      InputGestureText="F2" />
+                                                            <MenuItem Header="_Extract Method" Click="EditorContextMenu_ExtractMethod"
+                                                                      InputGestureText="Ctrl+Shift+M" />
+                                                            <Separator />
+                                                            <MenuItem Header="Ask AI About _Selection" Click="EditorContextMenu_AskAboutSelection" />
+                                                        </ContextMenu>
+                                                    </avalonEdit:TextEditor.ContextMenu>
+                                                </avalonEdit:TextEditor>
+                                            </DockPanel>
                                             <controls:MarkdownPreviewPanel x:Name="MarkdownPreview" Grid.Row="0" Visibility="Collapsed" />
                                             <controls:ImagePreviewPanel x:Name="ImagePreview" Grid.Row="0" Visibility="Collapsed" />
                                             <controls:GitDiffPanel x:Name="GitDiffPanel" Grid.Row="0" Visibility="Collapsed" />
