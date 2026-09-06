@@ -1,5 +1,6 @@
 using System.IO;
 using System.Security.Cryptography;
+using System.Text.Json;
 using System.Windows;
 using KaneCode.Controls;
 using KaneCode.Models;
@@ -52,6 +53,30 @@ public class AiChatPanelTests
         string result = AiChatPanel.FormatRawTranscriptEntry("Assistant", string.Empty);
 
         Assert.Equal("Assistant:", result);
+    }
+
+    [Fact]
+    public void WhenFormattingRawToolCallThenArgumentsAreJsonInsteadOfDisplayText()
+    {
+        string result = AiChatPanel.FormatRawToolCallJson(
+            "call-1",
+            "read_file",
+            "{\"filePath\":\"Program.cs\"}");
+
+        using JsonDocument document = JsonDocument.Parse(result);
+        JsonElement root = document.RootElement;
+        Assert.Equal("call-1", root.GetProperty("id").GetString());
+        Assert.Equal("read_file", root.GetProperty("name").GetString());
+        Assert.Equal("Program.cs", root.GetProperty("arguments").GetProperty("filePath").GetString());
+    }
+
+    [Fact]
+    public void WhenFormattingRawToolCallWithIncompleteArgumentsThenRawTextIsPreserved()
+    {
+        string result = AiChatPanel.FormatRawToolCallJson("call-1", "read_file", "{\"filePath\":");
+
+        using JsonDocument document = JsonDocument.Parse(result);
+        Assert.Equal("{\"filePath\":", document.RootElement.GetProperty("arguments").GetString());
     }
 
     [Fact]

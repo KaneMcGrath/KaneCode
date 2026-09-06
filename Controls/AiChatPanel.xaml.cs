@@ -148,6 +148,58 @@ public partial class AiChatPanel : UserControl
         string? ResponseContent,
         string? ReasoningContent);
 
+    /// <summary>
+    /// A raw transcript entry that stays chunked while it is streaming, then becomes
+    /// one selectable text box when its content is complete.
+    /// </summary>
+    private sealed class RawTranscriptSection(string label, ChunkedTextPresenter presenter)
+    {
+        private string _content = string.Empty;
+
+        public string Label { get; } = label;
+
+        public ChunkedTextPresenter Presenter { get; } = presenter;
+
+        public void UpdateCumulative(string content)
+        {
+            ArgumentNullException.ThrowIfNull(content);
+
+            if (string.Equals(content, _content, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            if (content.StartsWith(_content, StringComparison.Ordinal))
+            {
+                Presenter.Append(content[_content.Length..]);
+            }
+            else
+            {
+                Presenter.ReplaceAll(FormatRawTranscriptEntry(Label, content));
+            }
+
+            _content = content;
+        }
+
+        public void AppendFragment(string fragment)
+        {
+            if (string.IsNullOrEmpty(fragment))
+            {
+                return;
+            }
+
+            _content += fragment;
+            Presenter.Append(fragment);
+        }
+
+        public void FinalizeContent(string content, bool prettyPrintJson = false)
+        {
+            string finalContent = prettyPrintJson ? PrettyPrintJson(content) : content;
+            _content = finalContent;
+            Presenter.MergeIntoSingle(FormatRawTranscriptEntry(Label, finalContent));
+        }
+    }
+
     // ── Stream section visuals ──────────────────────────────────────
 
     private sealed class StreamSectionVisual(
@@ -373,7 +425,7 @@ public partial class AiChatPanel : UserControl
         private readonly Brush _foreground;
         private readonly FontFamily _fontFamily;
         private readonly double _fontSize;
-        private readonly List<TextBlock> _blocks = [];
+        private readonly List<UIElement> _blocks = [];
         private TextBlock? _currentBlock;
 
         public ChunkedTextPresenter(
@@ -404,8 +456,16 @@ public partial class AiChatPanel : UserControl
                 return;
             }
 
-            EnsureChunk();
-            _currentBlock!.Text += text;
+            int offset = 0;
+            while (offset < text.Length)
+            {
+                EnsureChunk();
+                int available = _chunkSize - _currentBlock!.Text.Length;
+                int length = Math.Min(available, text.Length - offset);
+                _currentBlock.Text += text.Substring(offset, length);
+                offset += length;
+            }
+
             ApproximateLength += text.Length;
         }
 
@@ -424,11 +484,42 @@ public partial class AiChatPanel : UserControl
             for (int offset = 0; offset < content.Length; offset += _chunkSize)
             {
                 int length = Math.Min(_chunkSize, content.Length - offset);
-                var block = CreateBlock(content.Substring(offset, length));
+                TextBlock block = CreateBlock(content.Substring(offset, length));
                 _blocks.Add(block);
                 InsertBlock(block);
             }
 
+            ApproximateLength = content.Length;
+        }
+
+        /// <summary>
+        /// Replaces the streaming chunks with one read-only TextBox so completed raw
+        /// transcript entries can be selected and copied without chunk boundaries.
+        /// </summary>
+        public void MergeIntoSingle(string content)
+        {
+            Clear();
+
+            TextBox textBox = new()
+            {
+                Text = content,
+                TextWrapping = TextWrapping.Wrap,
+                Foreground = _foreground,
+                FontFamily = _fontFamily,
+                FontSize = _fontSize,
+                Background = Brushes.Transparent,
+                BorderThickness = new Thickness(0),
+                Padding = new Thickness(0),
+                Margin = new Thickness(0),
+                IsReadOnly = true,
+                IsReadOnlyCaretVisible = false,
+                IsInactiveSelectionHighlightEnabled = true,
+                Focusable = true,
+                HorizontalAlignment = HorizontalAlignment.Stretch
+            };
+            textBox.FocusVisualStyle = null;
+            _blocks.Add(textBox);
+            InsertBlock(textBox);
             ApproximateLength = content.Length;
         }
 
@@ -441,7 +532,7 @@ public partial class AiChatPanel : UserControl
         /// <summary>Removes all managed TextBlocks from the panel.</summary>
         public void Clear()
         {
-            foreach (var block in _blocks)
+            foreach (UIElement block in _blocks)
             {
                 _panel.Children.Remove(block);
             }
@@ -479,7 +570,7 @@ public partial class AiChatPanel : UserControl
             };
         }
 
-        private void InsertBlock(TextBlock block)
+        private void InsertBlock(UIElement block)
         {
             if (_insertBeforeElement is not null && _insertBeforeElement is UIElement anchor)
             {
@@ -4794,10 +4885,11 @@ public partial class AiChatPanel : UserControl
                 System.Text.StringBuilder reasoningBuilder = new();
                 StreamSectionVisual? thinkingSection = null;
                 ChunkedTextPresenter? thinkingPresenter = null;
-                TextBlock? rawThinkingBlock = null;
+                RawTranscriptSection? rawThinkingSection = null;
+                RawTranscriptSection? rawResponseSection = null;
                 Dictionary<int, AiStreamToolCall> streamedToolCalls = new();
                 Dictionary<int, ToolCallSectionVisual> toolCallBlocks = new();
-                Dictionary<int, TextBlock> rawToolCallBlocks = new();
+                Dictionary<int, RawTranscriptSection> rawToolCallBlocks = new();
                 Dictionary<int, SpawnAgentInlineContext> spawnSections = new();
 
                 // UI element creation must happen on the dispatcher thread.
@@ -4905,8 +4997,10 @@ public partial class AiChatPanel : UserControl
                             continue;
                         }
 
-                        bool isFirstBlockForIndex = !toolCallBlocks.ContainsKey(toolCall.Index)
-                            && !spawnSections.ContainsKey(toolCall.Index);
+                        bool isFirstBlockForIndex = rawTextMode
+                            ? !rawToolCallBlocks.ContainsKey(toolCall.Index)
+                            : !toolCallBlocks.ContainsKey(toolCall.Index)
+                                && !spawnSections.ContainsKey(toolCall.Index);
 
                         if (isFirstBlockForIndex)
                         {
@@ -4915,11 +5009,12 @@ public partial class AiChatPanel : UserControl
                             {
                                 if (rawTextMode)
                                 {
-                                    TextBlock rawBlock = AppendRawTranscriptEntry(
+                                    RawTranscriptSection rawBlock = CreateRawStreamingSection(
                                         $"Tool Call ({toolCall.FunctionName})",
-                                        "Receiving arguments...",
                                         FindBrush(ThemeResourceKeys.AiChatToolCallForeground),
-                                        assistantContainer);
+                                        assistantContainer,
+                                        assistantBlock);
+                                    rawBlock.UpdateCumulative(toolCall.ArgumentsJson);
                                     rawToolCallBlocks[toolCall.Index] = rawBlock;
                                     return;
                                 }
@@ -4962,6 +5057,11 @@ public partial class AiChatPanel : UserControl
 
                                 if (rawTextMode)
                                 {
+                                    if (rawToolCallBlocks.TryGetValue(toolCall.Index, out RawTranscriptSection? rawBlock))
+                                    {
+                                        rawBlock.UpdateCumulative(toolCall.ArgumentsJson);
+                                    }
+
                                     if (shouldStickToBottom)
                                     {
                                         MessageScroller.ScrollToEnd();
@@ -5016,7 +5116,9 @@ public partial class AiChatPanel : UserControl
                             continue;
                         }
 
-                        bool isFirstReasoningToken = thinkingSection is null;
+                        bool isFirstReasoningToken = rawTextMode
+                            ? rawThinkingSection is null
+                            : thinkingSection is null;
 
                         if (isFirstReasoningToken)
                         {
@@ -5027,11 +5129,13 @@ public partial class AiChatPanel : UserControl
 
                                 if (rawTextMode)
                                 {
-                                    rawThinkingBlock = AppendRawTranscriptEntry(
+                                    rawThinkingSection = CreateRawStreamingSection(
                                         "Thinking",
-                                        GetVisibleAssistantContent(reasoningBuilder.ToString(), toolsEnabled),
                                         FindBrush("AiChatThinkingForeground"),
-                                        assistantContainer);
+                                        assistantContainer,
+                                        assistantBlock);
+                                    rawThinkingSection.UpdateCumulative(
+                                        GetVisibleAssistantContent(reasoningBuilder.ToString(), toolsEnabled));
                                     UpdateStatsBar(reasoningTokenCount + contentTokenCount, streamStopwatch);
 
                                     if (shouldStickToBottom)
@@ -5059,6 +5163,20 @@ public partial class AiChatPanel : UserControl
                             /* Incremental tokens — batch into periodic UI updates */
                             batch.Enqueue(() =>
                             {
+                                if (rawTextMode)
+                                {
+                                    rawThinkingSection!.UpdateCumulative(
+                                        GetVisibleAssistantContent(reasoningBuilder.ToString(), toolsEnabled));
+                                    UpdateStatsBar(reasoningTokenCount + contentTokenCount, streamStopwatch);
+
+                                    if (IsMessageScrollerNearBottom())
+                                    {
+                                        MessageScroller.ScrollToEnd();
+                                    }
+
+                                    return;
+                                }
+
                                 thinkingPresenter!.Append(token.Text);
                                 SetInlineSectionHeaderNoPinnedUpdate(thinkingSection!, $"Thinking ({reasoningTokenCount:N0} tokens)...");
                                 UpdateStreamingContentPreview(thinkingSection!, reasoningBuilder.ToString());
@@ -5087,6 +5205,28 @@ public partial class AiChatPanel : UserControl
                             bool shouldStickToBottom = IsMessageScrollerNearBottom();
                             string displayedResponseContent = GetVisibleAssistantContent(responseBuilder.ToString(), toolsEnabled);
 
+                            if (rawTextMode)
+                            {
+                                if (rawResponseSection is null)
+                                {
+                                    rawResponseSection = CreateRawStreamingSection(
+                                        "Assistant",
+                                        FindBrush("AiChatAssistantForeground"),
+                                        assistantContainer,
+                                        assistantBlock);
+                                }
+
+                                rawResponseSection.UpdateCumulative(displayedResponseContent);
+                                UpdateStatsBar(reasoningTokenCount + contentTokenCount, streamStopwatch);
+
+                                if (shouldStickToBottom)
+                                {
+                                    MessageScroller.ScrollToEnd();
+                                }
+
+                                return;
+                            }
+
                             // Finalize the thinking header once content starts
                             if (thinkingSection is not null &&
                                 thinkingSection.HeaderText.Text.EndsWith("...", StringComparison.Ordinal))
@@ -5108,6 +5248,17 @@ public partial class AiChatPanel : UserControl
 
                 /* Flush any remaining batched updates before processing tool results */
                 await batch.FlushAsync();
+
+                if (rawTextMode && !streamingDisabled)
+                {
+                    await Dispatcher.InvokeAsync(() =>
+                    {
+                        rawThinkingSection?.FinalizeContent(
+                            GetVisibleAssistantContent(reasoningBuilder.ToString(), toolsEnabled));
+                        rawResponseSection?.FinalizeContent(
+                            GetVisibleAssistantContent(responseBuilder.ToString(), toolsEnabled));
+                    });
+                }
 
                 if (streamingDisabled)
                 {
@@ -5270,21 +5421,21 @@ public partial class AiChatPanel : UserControl
 
                             if (rawTextMode)
                             {
-                                string formattedArgs = FormatToolArgs(toolCall.FunctionName, toolCall.ArgumentsJson);
-                                if (!rawToolCallBlocks.TryGetValue(toolCall.Index, out TextBlock? rawBlock))
+                                string rawToolCallJson = FormatRawToolCallJson(
+                                    toolCallId,
+                                    toolCall.FunctionName,
+                                    toolCall.ArgumentsJson);
+                                if (!rawToolCallBlocks.TryGetValue(toolCall.Index, out RawTranscriptSection? rawBlock))
                                 {
-                                    rawBlock = AppendRawTranscriptEntry(
+                                    rawBlock = CreateRawStreamingSection(
                                         $"Tool Call ({toolCall.FunctionName})",
-                                        formattedArgs,
                                         FindBrush(ThemeResourceKeys.AiChatToolCallForeground),
-                                        assistantContainer);
+                                        assistantContainer,
+                                        assistantBlock);
                                     rawToolCallBlocks[toolCall.Index] = rawBlock;
                                 }
-                                else
-                                {
-                                    rawBlock.Text = FormatRawTranscriptEntry(
-                                        $"Tool Call ({toolCall.FunctionName})", formattedArgs);
-                                }
+
+                                rawBlock.FinalizeContent(rawToolCallJson, prettyPrintJson: true);
                             }
                             // Use the spawn_agent section created during streaming (if any),
                             // or create one fresh. Update the header with the display name.
@@ -5421,13 +5572,15 @@ public partial class AiChatPanel : UserControl
 
                             if (rawTextMode)
                             {
-                                AppendRawTranscriptEntry(
+                                RawTranscriptSection resultSection = CreateRawStreamingSection(
                                     $"Tool Result ({item.ToolCall.FunctionName})",
-                                    result.Success ? result.Output : result.Error ?? "Unknown error",
                                     result.Success
                                         ? FindBrush(ThemeResourceKeys.AiChatToolCallSuccessForeground)
                                         : FindBrush(ThemeResourceKeys.AiChatToolCallErrorForeground),
-                                    assistantContainer);
+                                    assistantContainer,
+                                    assistantBlock);
+                                resultSection.FinalizeContent(
+                                    result.Success ? result.Output : result.Error ?? "Unknown error");
                             }
                             else if (item.SpawnContext is not null)
                             {
@@ -5560,12 +5713,8 @@ public partial class AiChatPanel : UserControl
                     UpdateStatsBarFinal(reasoningTokenCount, contentTokenCount, streamStopwatch);
                     RefreshContextWindowDisplay();
 
-                    // If raw mode is enabled, rebuild the display from captured payloads
-                    // now that streaming has fully completed and the state is settled.
-                    if (IsRawTextModeEnabled() && _rawRequestPayloads.Count > 0)
-                    {
-                        RebuildConversationDisplay();
-                    }
+                    // Raw entries finalize in place. Rebuilding here used to replace the
+                    // ordered live transcript with request JSON and made the UI jump.
                 }
             });
         }
@@ -5881,7 +6030,7 @@ public partial class AiChatPanel : UserControl
         int index,
         ToolCallSectionVisual? toolCallBlock,
         CancellationTokenSource? toolCancellation,
-        TextBlock? rawTextBlock,
+        RawTranscriptSection? rawTranscriptSection,
         SpawnAgentInlineContext? spawnContext)
     {
         public AiStreamToolCall ToolCall { get; } = toolCall;
@@ -5889,7 +6038,7 @@ public partial class AiChatPanel : UserControl
         public int Index { get; } = index;
         public ToolCallSectionVisual? ToolCallBlock { get; } = toolCallBlock;
         public CancellationTokenSource? ToolCancellation { get; } = toolCancellation;
-        public TextBlock? RawTextBlock { get; } = rawTextBlock;
+        public RawTranscriptSection? RawTranscriptSection { get; } = rawTranscriptSection;
         public SpawnAgentInlineContext? SpawnContext { get; } = spawnContext;
     }
 
@@ -6474,18 +6623,7 @@ public partial class AiChatPanel : UserControl
     /// </summary>
     private void RebuildRawConversation(AiConversation conversation)
     {
-        if (_rawRequestPayloads.Count == 0)
-        {
-            // No captured payloads — fall back to plain-text rendering of messages
-            RenderConversationAsPlainText(conversation);
-            return;
-        }
-
-        for (int index = 0; index < _rawRequestPayloads.Count; index++)
-        {
-            RawRequestPayload payload = _rawRequestPayloads[index];
-            RenderRawRequestPayload(payload, index);
-        }
+        RenderConversationAsPlainText(conversation);
     }
 
     /// <summary>
@@ -6505,35 +6643,75 @@ public partial class AiChatPanel : UserControl
                 _ => "Unknown"
             };
 
-            string content = message.Content;
-
-            // Include thinking content if present
-            if (!string.IsNullOrWhiteSpace(message.ThinkingContent))
+            if (message.Role == AiChatRole.Assistant)
             {
-                content = $"(thinking: {message.ThinkingContent})\n\n{content}";
+                if (!string.IsNullOrWhiteSpace(message.ThinkingContent))
+                {
+                    AppendRawTranscriptEntry(
+                        "Thinking",
+                        message.ThinkingContent,
+                        FindBrush("AiChatThinkingForeground"));
+                }
+
+                if (message.ToolCalls is { Count: > 0 })
+                {
+                    foreach (AiToolCallRequest toolCall in message.ToolCalls)
+                    {
+                        AppendRawTranscriptEntry(
+                            $"Tool Call ({toolCall.FunctionName})",
+                            PrettyPrintJson(FormatRawToolCallJson(
+                                toolCall.Id,
+                                toolCall.FunctionName,
+                                toolCall.ArgumentsJson)),
+                            FindBrush(ThemeResourceKeys.AiChatToolCallForeground));
+                    }
+                }
+
+                if (!string.IsNullOrEmpty(message.Content))
+                {
+                    AppendRawTranscriptEntry(
+                        "Assistant",
+                        message.Content,
+                        FindBrush("AiChatAssistantForeground"));
+                }
+
+                continue;
             }
 
-            // Include tool calls if present
-            if (message.ToolCalls is { Count: > 0 })
-            {
-                string toolCallsText = string.Join(
-                    "\n",
-                    message.ToolCalls.Select(tc => $"  → {tc.FunctionName}({tc.ArgumentsJson})"));
-                content = $"{toolCallsText}\n\n{content}";
-            }
-
-            TextBlock block = new()
-            {
-                Text = FormatRawTranscriptEntry(label, content),
-                TextWrapping = TextWrapping.NoWrap,
-                Foreground = FindBrush("AiChatSecondaryForeground"),
-                FontSize = 12,
-                FontFamily = new FontFamily("Cascadia Code, Consolas, Courier New"),
-                Margin = new Thickness(8, 4, 8, 4)
-            };
-
-            MessagePanel.Children.Add(block);
+            Brush foreground = message.Role == AiChatRole.Tool
+                ? FindBrush(ThemeResourceKeys.AiChatToolCallForeground)
+                : FindBrush("AiChatSecondaryForeground");
+            AppendRawTranscriptEntry(label, message.Content, foreground);
         }
+    }
+
+    internal static string FormatRawToolCallJson(string id, string functionName, string argumentsJson)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+        ArgumentException.ThrowIfNullOrWhiteSpace(functionName);
+        ArgumentNullException.ThrowIfNull(argumentsJson);
+
+        using MemoryStream stream = new();
+        using (Utf8JsonWriter writer = new(stream))
+        {
+            writer.WriteStartObject();
+            writer.WriteString("id", id);
+            writer.WriteString("name", functionName);
+            writer.WritePropertyName("arguments");
+            try
+            {
+                using JsonDocument arguments = JsonDocument.Parse(argumentsJson);
+                arguments.RootElement.WriteTo(writer);
+            }
+            catch (JsonException)
+            {
+                writer.WriteStringValue(argumentsJson);
+            }
+
+            writer.WriteEndObject();
+        }
+
+        return Encoding.UTF8.GetString(stream.ToArray());
     }
 
     /// <summary>
@@ -7250,21 +7428,29 @@ public partial class AiChatPanel : UserControl
         MessageScroller.ScrollToEnd();
     }
 
-    private TextBlock AppendRawTranscriptEntry(string label, string content, Brush foreground, UIElement? insertBefore = null)
+    private TextBox AppendRawTranscriptEntry(string label, string content, Brush foreground, UIElement? insertBefore = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(label);
         ArgumentNullException.ThrowIfNull(content);
         ArgumentNullException.ThrowIfNull(foreground);
 
-        TextBlock textBlock = new()
+        TextBox textBlock = new()
         {
             Text = FormatRawTranscriptEntry(label, content),
             TextWrapping = TextWrapping.Wrap,
             Foreground = foreground,
             FontSize = 12,
             FontFamily = new FontFamily("Cascadia Code, Consolas, Courier New"),
-            Margin = new Thickness(8, 4, 8, 4)
+            Margin = new Thickness(8, 4, 8, 4),
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            Padding = new Thickness(0),
+            IsReadOnly = true,
+            IsReadOnlyCaretVisible = false,
+            IsInactiveSelectionHighlightEnabled = true,
+            Focusable = true
         };
+        textBlock.FocusVisualStyle = null;
 
         if (insertBefore is not null)
         {
@@ -7285,6 +7471,26 @@ public partial class AiChatPanel : UserControl
 
         MessageScroller.ScrollToEnd();
         return textBlock;
+    }
+
+    private RawTranscriptSection CreateRawStreamingSection(
+        string label,
+        Brush foreground,
+        Panel hostPanel,
+        UIElement? insertBefore = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(label);
+        ArgumentNullException.ThrowIfNull(foreground);
+        ArgumentNullException.ThrowIfNull(hostPanel);
+
+        ChunkedTextPresenter presenter = new(
+            hostPanel,
+            foreground,
+            new FontFamily("Cascadia Code, Consolas, Courier New"),
+            12,
+            insertBefore);
+        presenter.ReplaceAll(FormatRawTranscriptEntry(label, string.Empty) + "\n");
+        return new RawTranscriptSection(label, presenter);
     }
 
     /// <summary>
