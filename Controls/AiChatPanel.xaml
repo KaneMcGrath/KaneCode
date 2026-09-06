@@ -16,25 +16,33 @@
         <!-- Header -->
         <Border DockPanel.Dock="Top"
                 Background="{DynamicResource AiChatHeaderBackground}"
-                Padding="8,4">
+                Padding="8"
+                BorderBrush="{DynamicResource AiChatBorder}"
+                BorderThickness="0,0,0,1">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <StackPanel Grid.Row="0"
-                            Grid.Column="0"
-                            Orientation="Horizontal"
-                            Margin="0,0,8,0">
+                <Grid Grid.Row="0"
+                      Grid.Column="0"
+                      Margin="0,0,6,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
                     <ComboBox x:Name="ConversationSelector"
                               SelectionChanged="ConversationSelector_SelectionChanged"
                               DisplayMemberPath="Title"
                               FontSize="11"
-                              MinWidth="170"
+                              MinWidth="0"
+                              Height="28"
+                              HorizontalAlignment="Stretch"
                               VerticalAlignment="Center"
                               Margin="0,0,6,0"
                               Foreground="{DynamicResource AiChatForeground}"
@@ -64,6 +72,8 @@
                         </ComboBox.Resources>
                     </ComboBox>
                     <Button x:Name="NewConversationButton"
+                            Grid.Column="1"
+                            Height="28"
                             Content="New"
                             Click="NewConversationButton_Click"
                             Padding="6,2"
@@ -76,6 +86,8 @@
                             Cursor="Hand"
                             ToolTip="Start a new AI conversation" />
                     <Button x:Name="ClearButton"
+                            Grid.Column="2"
+                            Height="28"
                             Content="Clear"
                             Click="ClearButton_Click"
                             Padding="6,2"
@@ -88,15 +100,16 @@
                             BorderThickness="1"
                             Cursor="Hand"
                             ToolTip="Clear the current conversation" />
-                </StackPanel>
+                </Grid>
                 <ComboBox x:Name="AgentSessionSelector" Visibility="Collapsed" Grid.Row="0" Grid.Column="1" />
                 <Button x:Name="AgentOrchestratorButton"
                         Grid.Row="0"
                         Grid.Column="1"
+                        Height="28"
                         Content="Agents"
                         Click="AgentOrchestratorButton_Click"
                         Padding="6,2"
-                        Margin="0,0,8,0"
+                        Margin="0"
                         HorizontalAlignment="Right"
                         VerticalAlignment="Center"
                         FontSize="11"
@@ -106,10 +119,15 @@
                         BorderThickness="1"
                         Cursor="Hand"
                         ToolTip="Show the Agent Orchestrator" />
-                <DockPanel Grid.Row="1"
-                           Grid.ColumnSpan="2"
-                           Margin="0,4,0,0">
-                    <StackPanel DockPanel.Dock="Left"
+                <Grid Grid.Row="1"
+                      Grid.ColumnSpan="2"
+                      Margin="0,6,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="1"
+                                Margin="6,0,0,0"
                                 Orientation="Horizontal">
                         <ComboBox x:Name="ModeSelector"
                                   SelectionChanged="ModeSelector_SelectionChanged"
@@ -117,6 +135,8 @@
                                   ContextMenuOpening="ModeSelector_ContextMenuOpening"
                                   FontSize="11"
                                   MinWidth="80"
+                                  MaxWidth="140"
+                                  Height="28"
                                   VerticalAlignment="Center"
                                   Margin="0,0,6,0"
                                   Foreground="{DynamicResource AiChatForeground}"
@@ -237,7 +257,7 @@
                             <primitives:ToggleButton x:Name="SettingsOptionsButton"
                                                      Content="🔧 ▾"
                                                      Width="34"
-                                                     Height="22"
+                                                     Height="28"
                                                      Padding="0"
                                                      FontSize="11"
                                                      Foreground="{DynamicResource AiChatForeground}"
@@ -291,7 +311,7 @@
                             <primitives:ToggleButton x:Name="FormattingOptionsButton"
                                                      Content="🧾 ▾"
                                                      Width="34"
-                                                     Height="22"
+                                                     Height="28"
                                                      Padding="0"
                                                      FontSize="11"
                                                      Foreground="{DynamicResource AiChatForeground}"
@@ -363,13 +383,13 @@
                             </Popup>
                         </Grid>
                     </StackPanel>
-                    <primitives:ToggleButton DockPanel.Dock="Right"
+                    <primitives:ToggleButton Grid.Column="0"
                                              x:Name="ModelPickerButton"
-                                             Padding="6,2"
-                                             MinWidth="120"
-                                             MaxWidth="260"
-                                             MinHeight="22"
-                                             Margin="8,0,0,0"
+                                             Padding="8,2"
+                                             MinWidth="0"
+                                             Height="28"
+                                             HorizontalContentAlignment="Stretch"
+                                             VerticalContentAlignment="Center"
                                              FontSize="11"
                                              VerticalAlignment="Center"
                                              Foreground="{DynamicResource AiChatForeground}"
@@ -381,6 +401,23 @@
                                              IsChecked="False"
                                              Click="ModelPickerButton_Click"
                                              ContextMenuOpening="ModelPickerButton_ContextMenuOpening">
+                        <primitives:ToggleButton.ContentTemplate>
+                            <DataTemplate>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{Binding}"
+                                               TextTrimming="CharacterEllipsis"
+                                               VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1"
+                                               Text="&#x25BE;"
+                                               Margin="8,0,0,0"
+                                               VerticalAlignment="Center" />
+                                </Grid>
+                            </DataTemplate>
+                        </primitives:ToggleButton.ContentTemplate>
                         <primitives:ToggleButton.ContextMenu>
                             <ContextMenu>
                                 <MenuItem x:Name="ModelPickerCopyProviderMenuItem"
@@ -401,7 +438,7 @@
                             </ContextMenu>
                         </primitives:ToggleButton.ContextMenu>
                     </primitives:ToggleButton>
-                </DockPanel>
+                </Grid>
             </Grid>
         </Border>
 
