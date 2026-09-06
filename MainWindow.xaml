@@ -76,9 +76,6 @@ ResizeMode="CanResizeWithGrip">
                         </Style>
                     </MenuItem.ItemContainerStyle>
                 </MenuItem>
-                <MenuItem Header="_Clear Recent Projects"
-                          Command="{Binding ClearRecentProjectsCommand}"
-                          Foreground="{DynamicResource MenuForeground}" />
                 <Separator />
                 <MenuItem Header="_Save" Command="{Binding SaveCommand}" />
                 <MenuItem Header="Save _As..." Command="{Binding SaveAsCommand}" />
