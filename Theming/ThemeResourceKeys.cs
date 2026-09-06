@@ -120,6 +120,7 @@ internal static class ThemeResourceKeys
     public const string CompletionBackground = nameof(CompletionBackground);
     public const string CompletionForeground = nameof(CompletionForeground);
     public const string CompletionSelectedBackground = nameof(CompletionSelectedBackground);
+    public const string CompletionSelectedForeground = nameof(CompletionSelectedForeground);
     public const string CompletionBorder = nameof(CompletionBorder);
 
     // Error list panel

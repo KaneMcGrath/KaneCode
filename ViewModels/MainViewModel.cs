@@ -3057,7 +3057,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable
                 return;
             }
 
-            _completionWindow = new CompletionWindow(_editor.TextArea);
+            _completionWindow = new EditorCompletionWindow(_editor.TextArea);
 
             // Set the start offset so AvalonEdit filters as the user types
             _completionWindow.StartOffset = result.SpanStart;

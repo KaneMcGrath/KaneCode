@@ -19,6 +19,7 @@
                 <ResourceDictionary Source="Themes/ControlStyles.xaml" />
                 <ResourceDictionary Source="Themes/AvalonDockStyles.xaml" />
                 <ResourceDictionary Source="Themes/ExplorerIcons.xaml" />
+                <ResourceDictionary Source="Themes/CompletionStyles.xaml" />
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
     </Application.Resources>

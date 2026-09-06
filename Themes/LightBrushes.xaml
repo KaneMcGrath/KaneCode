@@ -150,6 +150,7 @@
     <SolidColorBrush x:Key="CompletionBackground" Color="#F3F3F3" />
     <SolidColorBrush x:Key="CompletionForeground" Color="#1E1E1E" />
     <SolidColorBrush x:Key="CompletionSelectedBackground" Color="#BF3000" />
+    <SolidColorBrush x:Key="CompletionSelectedForeground" Color="#FFFFFF" />
     <SolidColorBrush x:Key="CompletionBorder" Color="#CCCCCC" />
 
     <!-- Options window -->
