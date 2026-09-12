@@ -60,6 +60,33 @@ internal static class GeneralSettingsManager
     }
 
     /// <summary>
+    /// Loads the short name of the template most recently used to create a project.
+    /// Returns null if the user has not created a project yet.
+    /// </summary>
+    public static string? LoadLastProjectTemplate()
+    {
+        var dto = LoadDto();
+        return !string.IsNullOrWhiteSpace(dto?.LastProjectTemplate) ? dto.LastProjectTemplate : null;
+    }
+
+    /// <summary>
+    /// Saves the short name of the template used to create a project so it can be
+    /// pre-selected the next time the New Project dialog is opened.
+    /// Any existing settings (e.g. theme, default project folder) are preserved.
+    /// </summary>
+    public static void SaveLastProjectTemplate(string templateShortName)
+    {
+        if (string.IsNullOrWhiteSpace(templateShortName))
+        {
+            return;
+        }
+
+        var dto = LoadDto() ?? new GeneralSettingsDto();
+        dto.LastProjectTemplate = templateShortName;
+        SaveDto(dto);
+    }
+
+    /// <summary>
     /// Loads the full DTO from disk, or returns null if the file does not exist or is corrupt.
     /// </summary>
     private static GeneralSettingsDto? LoadDto()
@@ -102,5 +129,8 @@ internal static class GeneralSettingsManager
         public string DefaultProjectFolder { get; set; } = string.Empty;
 
         public string? ThemeName { get; set; }
+
+        /// <summary>Short name of the template last used in the New Project dialog.</summary>
+        public string? LastProjectTemplate { get; set; }
     }
 }

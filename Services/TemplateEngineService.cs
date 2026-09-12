@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using Microsoft.TemplateEngine.Abstractions;
 using Microsoft.TemplateEngine.Abstractions.Installer;
@@ -60,6 +61,11 @@ internal sealed class TemplateEngineService : IDisposable
     /// <c>Framework</c> choice parameter, sorted newest-first.
     /// Returns an empty list when the template has no <c>Framework</c> parameter.
     /// </summary>
+    /// <remarks>
+    /// Sorting is version-aware (see <see cref="CompareFrameworkMonikers"/>) so the newest
+    /// framework — i.e. element 0, used as the dialog default — is the highest version
+    /// (e.g. <c>net10.0</c> rather than <c>net9.0</c>).
+    /// </remarks>
     internal static IReadOnlyList<FrameworkChoice> GetFrameworkChoices(ITemplateInfo template)
     {
         var param = template.GetChoiceParameter("Framework");
@@ -68,10 +74,171 @@ internal sealed class TemplateEngineService : IDisposable
             return [];
         }
 
-        return param.Choices
+        List<FrameworkChoice> choices = param.Choices
             .Select(kv => new FrameworkChoice(kv.Key, kv.Value.DisplayName))
-            .OrderByDescending(f => f.Moniker, StringComparer.OrdinalIgnoreCase)
             .ToList();
+
+        // Descending order: newest framework first.
+        choices.Sort((left, right) => CompareFrameworkMonikers(right.Moniker, left.Moniker));
+        return choices;
+    }
+
+    /// <summary>
+    /// Returns the index of the first template that advertises the given short name,
+    /// or <c>0</c> when <paramref name="shortName"/> is null/blank or no template matches.
+    /// </summary>
+    internal static int FindTemplateIndexByShortName(IReadOnlyList<ITemplateInfo> templates, string? shortName)
+    {
+        if (templates.Count == 0 || string.IsNullOrWhiteSpace(shortName))
+        {
+            return 0;
+        }
+
+        for (int i = 0; i < templates.Count; i++)
+        {
+            if (templates[i].ShortNameList.Any(sn => sn.Equals(shortName, StringComparison.OrdinalIgnoreCase)))
+            {
+                return i;
+            }
+        }
+
+        return 0;
+    }
+
+    /// <summary>
+    /// Compares two target framework monikers so that newer frameworks order <i>after</i>
+    /// older ones. The comparison is family-aware (<c>netstandard</c> &lt; .NET Framework
+    /// &lt; .NET Core / .NET 5+) and version-aware, which plain string ordering gets wrong
+    /// (ordinal ordering puts <c>net9.0</c> after <c>net10.0</c>).
+    /// </summary>
+    internal static int CompareFrameworkMonikers(string? left, string? right)
+    {
+        if (string.Equals(left, right, StringComparison.OrdinalIgnoreCase))
+        {
+            return 0;
+        }
+
+        if (string.IsNullOrWhiteSpace(left))
+        {
+            return -1;
+        }
+
+        if (string.IsNullOrWhiteSpace(right))
+        {
+            return 1;
+        }
+
+        TfmKey leftKey = ParseTfmKey(left);
+        TfmKey rightKey = ParseTfmKey(right);
+
+        if (leftKey.Family != rightKey.Family)
+        {
+            return leftKey.Family.CompareTo(rightKey.Family);
+        }
+
+        if (leftKey.Major != rightKey.Major)
+        {
+            return leftKey.Major.CompareTo(rightKey.Major);
+        }
+
+        if (leftKey.Minor != rightKey.Minor)
+        {
+            return leftKey.Minor.CompareTo(rightKey.Minor);
+        }
+
+        if (leftKey.Build != rightKey.Build)
+        {
+            return leftKey.Build.CompareTo(rightKey.Build);
+        }
+
+        // Same version: fall back to a stable ordinal comparison (platform suffixes, etc.).
+        return string.Compare(left, right, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Sortable projection of a target framework moniker.</summary>
+    /// <param name="Family">Framework family rank (<c>netstandard</c> &lt; .NET Framework &lt; .NET 5+).</param>
+    /// <param name="Major">Major version.</param>
+    /// <param name="Minor">Minor version.</param>
+    /// <param name="Build">Build version.</param>
+    private readonly record struct TfmKey(int Family, int Major, int Minor, int Build);
+
+    private const int NetStandardFamily = 1;
+    private const int NetFrameworkFamily = 2;
+    private const int NetCoreFamily = 3;
+
+    /// <summary>
+    /// Parses a moniker such as <c>net8.0</c>, <c>net10.0-windows</c>, <c>netcoreapp3.1</c>,
+    /// <c>netstandard2.0</c> or <c>net48</c> into a <see cref="TfmKey"/>.
+    /// </summary>
+    private static TfmKey ParseTfmKey(string moniker)
+    {
+        // Drop any platform suffix, e.g. "net8.0-windows10.0.19041.0" -> "net8.0".
+        string value = moniker.Trim().ToLowerInvariant();
+        int dashIndex = value.IndexOf('-');
+        if (dashIndex >= 0)
+        {
+            value = value[..dashIndex];
+        }
+
+        if (value.StartsWith("netstandard", StringComparison.Ordinal))
+        {
+            (int major, int minor, int build) = ParseVersion(value["netstandard".Length..]);
+            return new TfmKey(NetStandardFamily, major, minor, build);
+        }
+
+        if (value.StartsWith("netcoreapp", StringComparison.Ordinal))
+        {
+            (int major, int minor, int build) = ParseVersion(value["netcoreapp".Length..]);
+            return new TfmKey(NetCoreFamily, major, minor, build);
+        }
+
+        if (value.StartsWith("net", StringComparison.Ordinal))
+        {
+            string rest = value["net".Length..];
+            (int major, int minor, int build) = ParseVersion(rest);
+
+            // "net5.0" and later are .NET (Core) style; "net48"/"net472" are classic
+            // .NET Framework and always sort below them.
+            int family = rest.Contains('.') ? NetCoreFamily : NetFrameworkFamily;
+            return new TfmKey(family, major, minor, build);
+        }
+
+        (int otherMajor, int otherMinor, int otherBuild) = ParseVersion(value);
+        return new TfmKey(0, otherMajor, otherMinor, otherBuild);
+    }
+
+    private static (int Major, int Minor, int Build) ParseVersion(string value)
+    {
+        string trimmed = value.Trim();
+        if (trimmed.Length == 0)
+        {
+            return (0, 0, 0);
+        }
+
+        if (!trimmed.Contains('.'))
+        {
+            // Compact .NET Framework style: "48" => 4.8, "472" => 4.7.2.
+            if (trimmed.Length is 2 or 3 && trimmed.All(char.IsDigit))
+            {
+                int major = trimmed[0] - '0';
+                int minor = trimmed[1] - '0';
+                int build = trimmed.Length == 3 ? trimmed[2] - '0' : 0;
+                return (major, minor, build);
+            }
+
+            return (int.TryParse(trimmed, NumberStyles.Integer, CultureInfo.InvariantCulture, out int compact)
+                ? compact
+                : 0, 0, 0);
+        }
+
+        string[] parts = trimmed.Split('.', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return (ParsePart(parts, 0), ParsePart(parts, 1), ParsePart(parts, 2));
+
+        static int ParsePart(string[] parts, int index) =>
+            index < parts.Length
+            && int.TryParse(parts[index], NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsed)
+                ? parsed
+                : 0;
     }
 
     /// <summary>

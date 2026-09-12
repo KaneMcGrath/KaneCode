@@ -25,7 +25,7 @@ internal sealed class NewProjectTool : IAgentTool
                 },
                 "targetFramework": {
                     "type": "string",
-                    "description": "The target framework moniker (e.g. 'net8.0', 'net9.0'). If not specified, the template's default is used."
+                    "description": "The target framework moniker (e.g. 'net8.0', 'net9.0'). If not specified, the newest framework supported by the template is used."
                 },
                 "createSolution": {
                     "type": "boolean",
@@ -166,6 +166,16 @@ internal sealed class NewProjectTool : IAgentTool
         }
 
         // ── Step 2: Create the project files (I/O bound, can be done from background) ──
+        if (string.IsNullOrWhiteSpace(targetFramework))
+        {
+            // Mirror the New Project dialog: default to the newest framework the template supports.
+            IReadOnlyList<FrameworkChoice> frameworkChoices = TemplateEngineService.GetFrameworkChoices(templateInfo);
+            if (frameworkChoices.Count > 0)
+            {
+                targetFramework = frameworkChoices[0].Moniker;
+            }
+        }
+
         try
         {
             await _templateEngine.CreateProjectAsync(

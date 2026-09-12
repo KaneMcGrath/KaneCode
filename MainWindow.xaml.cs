@@ -2390,10 +2390,17 @@ public partial class MainWindow : Window
 
         AddLabel(rootPanel, "Template:", 1);
         var displayItems = templates.Select(t => new TemplateDisplayItem(t)).ToList();
+
+        // Default to the template the user picked last time (falls back to the first one).
+        // displayItems is built from templates in the same order, so the index maps 1:1.
+        int initialTemplateIndex = TemplateEngineService.FindTemplateIndexByShortName(
+            templates,
+            GeneralSettingsManager.LoadLastProjectTemplate());
+
         var templateCombo = new ComboBox
         {
             ItemsSource = displayItems,
-            SelectedIndex = 0,
+            SelectedIndex = initialTemplateIndex,
             Margin = new Thickness(0, 0, 0, 8)
         };
         Grid.SetRow(templateCombo, 1);
@@ -2426,6 +2433,9 @@ public partial class MainWindow : Window
 
             var choices = TemplateEngineService.GetFrameworkChoices(item.Info);
             frameworkCombo.ItemsSource = choices.Count > 0 ? (IEnumerable<object>)choices : [new FrameworkChoice("(Default)", null)];
+
+            // GetFrameworkChoices returns the list newest-first, so index 0 is the latest
+            // target framework and is always pre-selected.
             frameworkCombo.SelectedIndex = 0;
             frameworkCombo.IsEnabled = choices.Count > 0;
         }
@@ -2554,6 +2564,10 @@ public partial class MainWindow : Window
                 location,
                 frameworkCombo.IsEnabled && frameworkCombo.SelectedItem is FrameworkChoice fc ? fc.Moniker : null,
                 createSolutionCheckBox.IsChecked == true);
+
+            // Remember the template so the next New Project dialog defaults to it.
+            GeneralSettingsManager.SaveLastProjectTemplate(selectedItem.PrimaryShortName);
+
             dialog.DialogResult = true;
         };
         buttonPanel.Children.Add(createButton);
@@ -2822,11 +2836,13 @@ public partial class MainWindow : Window
     /// </summary>
     private sealed record TemplateDisplayItem(ITemplateInfo Info)
     {
-        public override string ToString()
-        {
-            var shortName = Info.ShortNameList.Count > 0 ? Info.ShortNameList[0] : "";
-            return $"{Info.Name} ({shortName})";
-        }
+        /// <summary>
+        /// The template's primary short name (e.g. <c>console</c>), used as the stable key
+        /// for remembering the user's last-used template.
+        /// </summary>
+        public string PrimaryShortName => Info.ShortNameList.Count > 0 ? Info.ShortNameList[0] : "";
+
+        public override string ToString() => $"{Info.Name} ({PrimaryShortName})";
     }
 
     private void OnThemeSelectionChanged(object sender, SelectionChangedEventArgs e)
