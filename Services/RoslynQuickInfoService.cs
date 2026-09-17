@@ -62,8 +62,10 @@ internal sealed class RoslynQuickInfoService
             return null;
         }
 
-        int spanStart = quickInfo?.Span.Start ?? position;
-        int spanEnd = quickInfo?.Span.End ?? position;
+        int spanStart = quickInfo?.Span.Start
+            ?? overlappingDiagnostics.Select(diagnostic => diagnostic.Start).DefaultIfEmpty(position).Min();
+        int spanEnd = quickInfo?.Span.End
+            ?? overlappingDiagnostics.Select(diagnostic => diagnostic.End).DefaultIfEmpty(position).Max();
 
         return new QuickInfoResult(sections, overlappingDiagnostics, spanStart, spanEnd);
     }

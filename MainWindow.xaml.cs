@@ -10,6 +10,7 @@ using KaneCode.Theming;
 using KaneCode.ViewModels;
 using LibGit2Sharp;
 using LibGit2Sharp.Handlers;
+using ICSharpCode.AvalonEdit;
 using ICSharpCode.AvalonEdit.Rendering;
 using Microsoft.TemplateEngine.Abstractions;
 using Microsoft.Win32;
@@ -25,6 +26,7 @@ using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using AvalonDock.Layout;
 
 namespace KaneCode;
@@ -52,6 +54,12 @@ public partial class MainWindow : Window
     private readonly NuGetService _nuGetService = new();
     private Popup? _quickInfoPopup;
     private bool _isQuickInfoPinned;
+    private readonly DispatcherTimer _quickInfoCloseTimer = new()
+    {
+        Interval = TimeSpan.FromMilliseconds(350)
+    };
+    private int _quickInfoSpanStart = -1;
+    private int _quickInfoSpanEnd = -1;
     private Popup? _renamePreviewPopup;
 
     public MainWindow()
@@ -147,7 +155,8 @@ public partial class MainWindow : Window
         // Quick Info hover tooltips
         CodeEditor.TextArea.TextView.MouseHover += TextView_MouseHover;
         CodeEditor.TextArea.TextView.MouseHoverStopped += TextView_MouseHoverStopped;
-        CodeEditor.TextArea.TextView.VisualLinesChanged += TextView_VisualLinesChanged;
+        CodeEditor.TextArea.TextView.ScrollOffsetChanged += TextView_ScrollOffsetChanged;
+        _quickInfoCloseTimer.Tick += QuickInfoCloseTimer_Tick;
 
         // Markdown preview updates when editor text changes
         CodeEditor.TextChanged += OnCodeEditorTextChanged;
@@ -308,7 +317,9 @@ public partial class MainWindow : Window
         _themeManager.ThemeChanged -= _viewModel.OnThemeChanged;
         CodeEditor.TextArea.TextView.MouseHover -= TextView_MouseHover;
         CodeEditor.TextArea.TextView.MouseHoverStopped -= TextView_MouseHoverStopped;
-        CodeEditor.TextArea.TextView.VisualLinesChanged -= TextView_VisualLinesChanged;
+        CodeEditor.TextArea.TextView.ScrollOffsetChanged -= TextView_ScrollOffsetChanged;
+        _quickInfoCloseTimer.Stop();
+        _quickInfoCloseTimer.Tick -= QuickInfoCloseTimer_Tick;
         CodeEditor.PreviewMouseLeftButtonUp -= CodeEditor_PreviewMouseLeftButtonUp;
         CodeEditor.TextChanged -= OnCodeEditorTextChanged;
         GitChangesPanel.StageRequested    -= GitChangesPanel_StageRequested;
@@ -1458,6 +1469,11 @@ public partial class MainWindow : Window
     /// </summary>
     private void OnCodeEditorTextChanged(object? sender, EventArgs e)
     {
+        if (!_isQuickInfoPinned)
+        {
+            CloseQuickInfoPopup();
+        }
+
         if (MarkdownPreview.Visibility == Visibility.Visible)
         {
             MarkdownPreview.SetMarkdownContent(CodeEditor.Text);
@@ -1854,7 +1870,7 @@ public partial class MainWindow : Window
 
         var offset = CodeEditor.Document.GetOffset(position.Value.Location);
         var result = await _viewModel.GetQuickInfoAsync(offset);
-        if (result is null)
+        if (result is null || !IsMouseOverTextSpan(result.SpanStart, result.SpanEnd))
         {
             return;
         }
@@ -1866,11 +1882,11 @@ public partial class MainWindow : Window
     {
         if (!_isQuickInfoPinned)
         {
-            CloseQuickInfoPopup();
+            ScheduleQuickInfoClose();
         }
     }
 
-    private void TextView_VisualLinesChanged(object? sender, EventArgs e)
+    private void TextView_ScrollOffsetChanged(object? sender, EventArgs e)
     {
         if (!_isQuickInfoPinned)
         {
@@ -1878,9 +1894,65 @@ public partial class MainWindow : Window
         }
     }
 
+    private void ScheduleQuickInfoClose()
+    {
+        _quickInfoCloseTimer.Stop();
+        _quickInfoCloseTimer.Start();
+    }
+
+    private void QuickInfoCloseTimer_Tick(object? sender, EventArgs e)
+    {
+        _quickInfoCloseTimer.Stop();
+
+        if (_isQuickInfoPinned || _quickInfoPopup?.Child.IsMouseOver == true)
+        {
+            return;
+        }
+
+        if (IsMouseOverQuickInfoSpan())
+        {
+            _quickInfoCloseTimer.Start();
+            return;
+        }
+
+        CloseQuickInfoPopup();
+    }
+
+    private bool IsMouseOverQuickInfoSpan()
+    {
+        return IsMouseOverTextSpan(_quickInfoSpanStart, _quickInfoSpanEnd);
+    }
+
+    private bool IsMouseOverTextSpan(int spanStart, int spanEnd)
+    {
+        if (spanStart < 0 || spanEnd < spanStart)
+        {
+            return false;
+        }
+
+        TextView textView = CodeEditor.TextArea.TextView;
+        Point mousePosition = Mouse.GetPosition(textView);
+        if (mousePosition.X < 0 || mousePosition.Y < 0 ||
+            mousePosition.X > textView.ActualWidth || mousePosition.Y > textView.ActualHeight)
+        {
+            return false;
+        }
+
+        TextViewPosition? position = textView.GetPositionFloor(mousePosition + textView.ScrollOffset);
+        if (position is null)
+        {
+            return false;
+        }
+
+        int offset = CodeEditor.Document.GetOffset(position.Value.Location);
+        return offset >= spanStart && offset <= spanEnd;
+    }
+
     private void ShowQuickInfoPopup(QuickInfoResult result, Point position)
     {
         CloseQuickInfoPopup();
+        _quickInfoSpanStart = result.SpanStart;
+        _quickInfoSpanEnd = result.SpanEnd;
 
         var border = new Border
         {
@@ -2058,6 +2130,8 @@ public partial class MainWindow : Window
         contentPanel.Children.Add(toolbarPanel);
 
         border.Child = contentPanel;
+        border.MouseEnter += QuickInfoPopup_MouseEnter;
+        border.MouseLeave += QuickInfoPopup_MouseLeave;
 
         _quickInfoPopup = new Popup
         {
@@ -2070,6 +2144,19 @@ public partial class MainWindow : Window
             StaysOpen = true,
             IsOpen = true
         };
+    }
+
+    private void QuickInfoPopup_MouseEnter(object sender, MouseEventArgs e)
+    {
+        _quickInfoCloseTimer.Stop();
+    }
+
+    private void QuickInfoPopup_MouseLeave(object sender, MouseEventArgs e)
+    {
+        if (!_isQuickInfoPinned)
+        {
+            ScheduleQuickInfoClose();
+        }
     }
 
     private void OnCodeActionsReady(IReadOnlyList<Models.CodeActionItem> items)
@@ -2097,6 +2184,8 @@ public partial class MainWindow : Window
 
     private void CloseQuickInfoPopup()
     {
+        _quickInfoCloseTimer.Stop();
+
         if (_quickInfoPopup is not null)
         {
             _quickInfoPopup.IsOpen = false;
@@ -2104,6 +2193,8 @@ public partial class MainWindow : Window
         }
 
         _isQuickInfoPinned = false;
+        _quickInfoSpanStart = -1;
+        _quickInfoSpanEnd = -1;
     }
 
     // ── Inline Rename ──────────────────────────────────────────────────
