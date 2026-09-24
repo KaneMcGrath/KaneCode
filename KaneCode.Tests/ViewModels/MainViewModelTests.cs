@@ -7,6 +7,30 @@ namespace KaneCode.Tests.ViewModels;
 public class MainViewModelTests
 {
     [Fact]
+    public void WhenOnlyFolderIsLoadedThenWorkspacePathUsesFolderRoot()
+    {
+        string folderPath = @"C:\repo\folder-only";
+
+        string? result = MainViewModel.ResolveLoadedWorkspacePath(
+            loadedProjectOrSolutionPath: null,
+            projectRootPath: folderPath);
+
+        Assert.Equal(folderPath, result);
+    }
+
+    [Theory]
+    [InlineData(@"C:\repo\App.csproj")]
+    [InlineData(@"C:\repo\App.sln")]
+    public void WhenProjectOrSolutionIsLoadedThenWorkspacePathUsesLoadedFile(string loadedPath)
+    {
+        string? result = MainViewModel.ResolveLoadedWorkspacePath(
+            loadedProjectOrSolutionPath: loadedPath,
+            projectRootPath: @"C:\repo");
+
+        Assert.Equal(loadedPath, result);
+    }
+
+    [Fact]
     public void WhenProjectIsNotRunningThenRunCommandTextShowsRun()
     {
         string result = MainViewModel.GetRunCommandText(isProjectRunInProgress: false);

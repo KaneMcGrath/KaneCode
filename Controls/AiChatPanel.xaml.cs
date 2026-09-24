@@ -5563,8 +5563,12 @@ public partial class AiChatPanel : UserControl
                         .ConfigureAwait(false);
 
                     // ── Phase 3: Finalize blocks and add to history (in order) ──
+                    bool addSvgToContext = false;
                     await Dispatcher.InvokeAsync(() =>
                     {
+                        addSvgToContext = _provider?.SupportsImages == true &&
+                            SvgToContextCheckBox.IsChecked == true;
+
                         foreach (ToolExecutionResult execResult in toolResults.OrderBy(r => r.Index))
                         {
                             ToolExecutionItem item = executionItems[execResult.Index];
@@ -5615,9 +5619,7 @@ public partial class AiChatPanel : UserControl
                              string.Equals(item.ToolCall.FunctionName, "edit_last_svg", StringComparison.Ordinal) ||
                              string.Equals(item.ToolCall.FunctionName, "render_svg", StringComparison.Ordinal)))
                         {
-                            bool addToContext = _provider?.SupportsImages == true &&
-                                SvgToContextCheckBox.IsChecked == true;
-                            if (addToContext)
+                            if (addSvgToContext)
                             {
                                 AiChatImagePart? imagePart = RenderSvgToImagePart(result.SvgContent);
                                 if (imagePart is not null)

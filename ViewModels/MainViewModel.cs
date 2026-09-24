@@ -117,6 +117,24 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>Exposes the loaded project or solution path for external tooling.</summary>
     internal string? LoadedProjectOrSolutionPath => _loadedProjectOrSolutionPath;
 
+    /// <summary>
+    /// Gets the path that represents the currently loaded workspace. Project and
+    /// solution loads retain their file path, while folder-only loads use the folder
+    /// root so path-aware agent features resolve from the opened folder.
+    /// </summary>
+    internal string? LoadedWorkspacePath => ResolveLoadedWorkspacePath(
+        _loadedProjectOrSolutionPath,
+        ProjectRootPath);
+
+    internal static string? ResolveLoadedWorkspacePath(
+        string? loadedProjectOrSolutionPath,
+        string? projectRootPath)
+    {
+        return !string.IsNullOrWhiteSpace(loadedProjectOrSolutionPath)
+            ? loadedProjectOrSolutionPath
+            : projectRootPath;
+    }
+
     /// <summary>Exposes the list of project paths when a solution is loaded.</summary>
     internal IReadOnlyList<string> LoadedSolutionProjectPaths => _loadedSolutionProjectPaths;
     private BuildOperation _activeBuildOperation;
