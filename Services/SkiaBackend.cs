@@ -21,7 +21,8 @@ internal enum SkiaRenderMode
 /// custom panels can reuse (thumbnails, export, tests).
 ///
 /// Template for future panels: host an SKGLElement (GPU) plus a collapsed
-/// SKElement (CPU fallback). Call <see cref="MarkGpuActive"/> from the GL
+/// SKElement (CPU fallback). Check <see cref="SkiaGpuSupport"/> before creating
+/// any SKGLElement. Call <see cref="MarkGpuActive"/> from the GL
 /// paint handler and <see cref="MarkCpuFallback"/> when the GL context
 /// cannot be created. Draw with the same scene method on both surfaces.
 /// Offscreen export stays on <see cref="RenderToPng"/> (CPU) — GPU
@@ -50,6 +51,13 @@ internal static class SkiaBackend
     /// SKGLElement renders through the GPU via OpenGL.
     /// </summary>
     internal static string GpuBackendName => "SKGLElement (GPU raster)";
+
+    /// <summary>
+    /// GLWpfControl shares a Direct3D device with OpenGL. On WPF tier 0 there
+    /// is no hardware graphics acceleration, and its native interop call can
+    /// terminate the process before a managed fallback can run.
+    /// </summary>
+    internal static bool HasHardwareGraphics(int wpfRenderTier) => (wpfRenderTier >> 16) > 0;
 
     /// <summary>
     /// Legacy name kept for compatibility. Prefer <see cref="ActiveBackendName"/>.
@@ -213,8 +221,7 @@ internal static class SkiaBackend
                 or TypeInitializationException)
             {
                 // Native WGL is unavailable (no driver, headless session, etc.).
-                // Leave the toolkit unconfigured: the SKGLElement construction
-                // path catches its own failure and falls back to CPU raster.
+                // The caller must not construct SKGLElement after this failure.
                 return false;
             }
         }

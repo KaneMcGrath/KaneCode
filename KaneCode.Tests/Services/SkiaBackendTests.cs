@@ -6,6 +6,45 @@ namespace KaneCode.Tests.Services;
 public sealed class SkiaBackendTests
 {
     [Fact]
+    public void NativeInteropProbeCanRunTwiceOnUiThreadWithoutLeavingCurrentContext()
+    {
+        Exception? failure = null;
+        Thread thread = new(() =>
+        {
+            try
+            {
+                bool first = SkiaGpuSupport.IsAvailable(out string? firstReason);
+                bool second = SkiaGpuSupport.IsAvailable(out string? secondReason);
+                Assert.Equal(first, second);
+                Assert.Equal(firstReason, secondReason);
+                Assert.Equal(first, firstReason is null);
+                Assert.Null(OpenTK.Graphics.GraphicsContext.CurrentContext);
+            }
+            catch (Exception ex)
+            {
+                failure = ex;
+            }
+        });
+        thread.IsBackground = true;
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        Assert.True(thread.Join(TimeSpan.FromSeconds(20)), "Graphics capability probe timed out.");
+        if (failure is not null)
+        {
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure).Throw();
+        }
+    }
+
+    [Theory]
+    [InlineData(0x00000000, false)]
+    [InlineData(0x00010000, true)]
+    [InlineData(0x00020000, true)]
+    public void HardwareGraphicsAvailabilityFollowsWpfRenderTier(int renderTier, bool expected)
+    {
+        Assert.Equal(expected, SkiaBackend.HasHardwareGraphics(renderTier));
+    }
+
+    [Fact]
     public void WhenCreateImageInfoWithValidSizeThenDimensionsPreserved()
     {
         SKImageInfo info = SkiaBackend.CreateImageInfo(320, 200);

@@ -110,12 +110,11 @@
                           Unchecked="PreferGpuCheckBox_Changed" />
             </StackPanel>
 
-            <!-- CPU surface is declared in XAML because SKElement is always safe.
-                 The GPU surface (SKGLElement) is created lazily in code-behind
-                 AFTER Loaded, inside try/catch: its constructor creates a real
-                 OpenGL context and throws on machines without GL, which would
-                 otherwise crash startup during XAML parsing. Future panels copy
-                 this: declare SKElement in XAML, create SKGLElement in code. -->
+            <!-- The CPU surface is safe on software-only displays. Create the
+                 GPU surface in code only after checking WPF's render tier
+                 and the driver's WGL_NV_DX_interop support;
+                 native OpenGL/Direct3D interop may crash the process when
+                 hardware acceleration is unavailable. -->
             <Grid Grid.Row="2" x:Name="SurfaceHost">
                 <skia:SKElement x:Name="CpuSurface"
                                 PaintSurface="CpuSurface_PaintSurface" />

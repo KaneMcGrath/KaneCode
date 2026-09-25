@@ -14,8 +14,8 @@ namespace KaneCode.Controls;
 /// Demo panel proving the SkiaSharp backend works inside AvalonDock.
 /// Template for future Skia panels: declare the CPU surface (SKElement) in
 /// XAML, create the GPU surface (SKGLElement) lazily in code-behind after
-/// Loaded inside try/catch — its constructor creates a real OpenGL context
-/// and throws on machines without GL (crashing startup if declared in XAML).
+/// Loaded only after checking WPF acceleration and WGL interop support. Its native
+/// OpenGL/Direct3D interop can terminate the process on software-only displays.
 /// The same <see cref="DrawScene"/> method renders on both, and PNG export
 /// reuses it through <see cref="SkiaBackend.RenderToPng"/> (CPU offscreen).
 /// </summary>
@@ -171,7 +171,24 @@ public partial class SkiaDemoPanel : UserControl
     private void SkiaDemoPanel_Loaded(object sender, RoutedEventArgs e)
     {
         _backendReady = SkiaBackend.EnsureLoaded();
-        TryCreateGpuSurface();
+        if (!SkiaBackend.HasHardwareGraphics(RenderCapability.Tier))
+        {
+            // DXOpenDeviceNV can access-violate on a software-only display.
+            // This cannot be recovered by the catch in TryCreateGpuSurface.
+            PreferGpuCheckBox.IsChecked = false;
+            PreferGpuCheckBox.IsEnabled = false;
+            PreferGpuCheckBox.ToolTip = "GPU rendering requires hardware graphics acceleration.";
+            SkiaBackend.MarkCpuFallback("hardware graphics unavailable");
+        }
+        else
+        {
+            PreferGpuCheckBox.IsEnabled = true;
+            PreferGpuCheckBox.ToolTip = "Use GPU raster when available, fall back to CPU raster otherwise.";
+            if (PreferGpuCheckBox.IsChecked == true)
+            {
+                TryCreateGpuSurface();
+            }
+        }
         UpdateStatusText();
         UpdateSurfaceVisibility();
         InvalidateActiveSurface();
@@ -420,9 +437,9 @@ public partial class SkiaDemoPanel : UserControl
 
     /// <summary>
     /// Lazily creates the GPU surface. SKGLElement's constructor creates a
-    /// real OpenGL context and throws <see cref="OpenTK.Graphics.GraphicsContextException"/>
-    /// (or DllNotFoundException / TypeInitializationException) on machines
-    /// without working GL — so it must never run during XAML parsing.
+    /// real OpenGL context and can fail inside native code on machines without
+    /// WGL interop support. Check the WPF render tier and WGL capabilities first;
+    /// a native access violation cannot be caught as a managed fallback.
     ///
     /// Before constructing it, OpenTK is told to use its native Windows (WGL)
     /// backend via <see cref="SkiaBackend.PreferNativeGpuBackend"/>. Without
@@ -438,9 +455,19 @@ public partial class SkiaDemoPanel : UserControl
             return _gpuSurface is not null;
         }
 
+        if (!SkiaBackend.HasHardwareGraphics(RenderCapability.Tier))
+        {
+            FallbackToCpu("hardware graphics unavailable");
+            return false;
+        }
+
         try
         {
-            SkiaBackend.PreferNativeGpuBackend();
+            if (!SkiaGpuSupport.IsAvailable(out string? reason))
+            {
+                FallbackToCpu(reason ?? "OpenGL/Direct3D interop unavailable");
+                return false;
+            }
 
             SkiaSharp.Views.WPF.SKGLElement gpuSurface = new();
             gpuSurface.PaintSurface += GpuSurface_PaintSurface;
@@ -449,6 +476,8 @@ public partial class SkiaDemoPanel : UserControl
             return true;
         }
         catch (Exception ex) when (ex is InvalidOperationException
+            or PlatformNotSupportedException
+            or System.ComponentModel.Win32Exception
             or OpenTK.Graphics.GraphicsContextException
             or DllNotFoundException
             or TypeInitializationException
