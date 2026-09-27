@@ -41,8 +41,6 @@ public partial class AiChatPanel : UserControl
     private Func<IReadOnlyList<ProjectItem>>? _projectItemsProvider;
     private Func<string?>? _projectConversationKeyProvider;
     private string? _loadedConversationProjectKey;
-    internal bool HasSavedConversations { get; private set; }
-    internal bool HasSavedConversationMode => !string.IsNullOrWhiteSpace(_activeConversation?.ModeId);
     private Func<AiContextDocumentSnapshot?>? _currentDocumentProvider;
     private Func<IReadOnlyList<AiContextDocumentSnapshot>>? _openDocumentsProvider;
     private Func<AiBuildOutputSnapshot?>? _buildOutputProvider;
@@ -1764,7 +1762,6 @@ public partial class AiChatPanel : UserControl
         _conversationState.Conversations.Clear();
         _conversationState.ActiveConversationId = null;
         _activeConversation = null;
-        HasSavedConversations = false;
 
         string? key = GeneralSettingsManager.LoadSaveAiConversations()
             ? _projectConversationKeyProvider?.Invoke() : null;
@@ -1779,20 +1776,16 @@ public partial class AiChatPanel : UserControl
         try
         {
             AiConversationState loadedState = AiConversationStore.LoadState(key);
-            HasSavedConversations = loadedState.Conversations.Count > 0;
             _conversationState.Conversations.Clear();
             _conversationState.Conversations.AddRange(loadedState.Conversations);
-            _conversationState.ActiveConversationId = loadedState.ActiveConversationId;
-            AiConversation activeConversation = EnsureActiveConversation();
+            AiConversation activeConversation = CreateConversation();
+            _conversationState.Conversations.Insert(0, activeConversation);
+            _conversationState.ActiveConversationId = activeConversation.Id;
+            _activeConversation = activeConversation;
             RestoreConversationMode(activeConversation);
             RestoreConversationProvider(activeConversation);
             RefreshConversationSelector();
             RenderActiveConversation();
-
-            if (loadedState.Conversations.Count > 0)
-            {
-                AppendSystemMessage($"Loaded {loadedState.Conversations.Count} saved conversation(s) for this project.");
-            }
         }
         catch (IOException ex)
         {
@@ -2064,6 +2057,7 @@ public partial class AiChatPanel : UserControl
 
         return new AiConversation
         {
+            IsDraft = true,
             Title = $"Conversation {conversationNumber}",
             CreatedUtc = timestamp,
             UpdatedUtc = timestamp,
@@ -2747,6 +2741,8 @@ public partial class AiChatPanel : UserControl
         HashSet<string>? previousEnabledTools = previousConversation.EnabledTools is null
             ? null
             : new HashSet<string>(previousConversation.EnabledTools, StringComparer.Ordinal);
+
+        _conversationState.Conversations.RemoveAll(candidate => candidate.IsDraft);
 
         AiConversation conversation = CreateConversation();
         _conversationState.Conversations.Insert(0, conversation);
@@ -5051,6 +5047,7 @@ public partial class AiChatPanel : UserControl
             Images = pendingImages.Count > 0 ? pendingImages : null
         };
         conversation.Messages.Add(userMessage);
+        conversation.IsDraft = false;
         CaptureConversationProvider(conversation);
         TouchConversation(conversation);
         RefreshConversationSelector();

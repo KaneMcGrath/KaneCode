@@ -7,6 +7,8 @@ namespace KaneCode.Services.Ai;
 /// </summary>
 internal sealed class AiConversation
 {
+    /// <summary>A new chat stays in memory until its first user prompt is submitted.</summary>
+    public bool IsDraft { get; set; }
     public string Id { get; init; } = Guid.NewGuid().ToString("N");
 
     public string Title { get; set; } = "New conversation";

@@ -38,17 +38,16 @@ internal static class AiConversationStore
                 state.ActiveConversationId = index?.ActiveConversationId;
             }
 
-            List<(AiConversation Conversation, int? Order)> conversations = [];
+            List<AiConversation> conversations = [];
             foreach (string path in conversationPaths)
             {
                 PersistedConversationRecord record = JsonSerializer.Deserialize<PersistedConversationRecord>(File.ReadAllText(path))
                     ?? throw new InvalidDataException($"Conversation file '{path}' is empty.");
-                conversations.Add((MapConversation(record), record.Order));
+                conversations.Add(MapConversation(record));
             }
 
-            foreach ((AiConversation conversation, int? _) in conversations
-                .OrderBy(item => item.Order ?? int.MaxValue)
-                .ThenByDescending(item => item.Conversation.UpdatedUtc))
+            foreach (AiConversation conversation in conversations
+                .OrderByDescending(item => item.UpdatedUtc))
             {
                 state.Conversations.Add(conversation);
             }
@@ -85,6 +84,11 @@ internal static class AiConversationStore
         ArgumentNullException.ThrowIfNull(state);
 
         string directoryPath = GetConversationsDirectoryPath(projectKey);
+        if (state.Conversations.All(conversation => conversation.IsDraft) && !Directory.Exists(directoryPath))
+        {
+            return;
+        }
+
         Directory.CreateDirectory(directoryPath);
 
         Dictionary<string, string> existingPaths = new(StringComparer.Ordinal);
@@ -106,22 +110,22 @@ internal static class AiConversationStore
         }
 
         HashSet<string> savedPaths = new(StringComparer.OrdinalIgnoreCase);
-        for (int index = 0; index < state.Conversations.Count; index++)
+        foreach (AiConversation conversation in state.Conversations.Where(conversation => !conversation.IsDraft))
         {
-            AiConversation conversation = state.Conversations[index];
             if (!existingPaths.TryGetValue(conversation.Id, out string? path))
             {
                 path = Path.Combine(directoryPath, $"Conversation_{nextNumber++}.json");
             }
 
-            PersistedConversationRecord record = MapConversation(conversation, index);
+            PersistedConversationRecord record = MapConversation(conversation);
             WriteJsonAtomically(path, record);
             savedPaths.Add(path);
         }
 
         WriteJsonAtomically(Path.Combine(directoryPath, "state.json"), new PersistedConversationIndex
         {
-            ActiveConversationId = state.ActiveConversationId
+            ActiveConversationId = state.Conversations.Any(conversation => !conversation.IsDraft && conversation.Id == state.ActiveConversationId)
+                ? state.ActiveConversationId : null
         });
 
         foreach (string path in GetConversationPaths(directoryPath))
@@ -242,12 +246,11 @@ internal static class AiConversationStore
         return state;
     }
 
-    private static PersistedConversationRecord MapConversation(AiConversation conversation, int? order = null)
+    private static PersistedConversationRecord MapConversation(AiConversation conversation)
     {
         return new PersistedConversationRecord
         {
             Id = conversation.Id,
-            Order = order,
             Title = conversation.Title,
             CreatedUtc = conversation.CreatedUtc,
             UpdatedUtc = conversation.UpdatedUtc,
@@ -387,8 +390,6 @@ internal static class AiConversationStore
     private sealed class PersistedConversationRecord
     {
         public string Id { get; init; } = string.Empty;
-
-        public int? Order { get; init; }
 
         public string Title { get; init; } = string.Empty;
 

@@ -361,8 +361,7 @@ public partial class MainWindow : Window
         if (e.PropertyName == nameof(MainViewModel.LoadedWorkspacePath))
         {
             AiChatPanel.ReloadConversationForCurrentProject();
-            if (!string.IsNullOrWhiteSpace(_viewModel.LoadedWorkspacePath) &&
-                (!AiChatPanel.HasSavedConversations || !AiChatPanel.HasSavedConversationMode))
+            if (!string.IsNullOrWhiteSpace(_viewModel.LoadedWorkspacePath))
             {
                 AiChatPanel.SwitchToMode(GetDefaultAgentModeId());
             }

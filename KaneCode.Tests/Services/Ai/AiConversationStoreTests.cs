@@ -250,6 +250,65 @@ public sealed class AiConversationStoreTests : IDisposable
         Assert.False(File.Exists(oldPath));
     }
 
+    [Fact]
+    public void WhenSavingOnlyDraftThenNoConversationFilesAreCreated()
+    {
+        AiConversation draft = new() { IsDraft = true };
+        AiConversationState state = new() { ActiveConversationId = draft.Id };
+        state.Conversations.Add(draft);
+
+        AiConversationStore.SaveState(_projectKey, state);
+
+        Assert.False(Directory.Exists(GetConversationsDirectoryPath(_projectKey)));
+
+        draft.Messages.Add(new AiChatMessage(AiChatRole.User, "Hello"));
+        draft.IsDraft = false;
+        AiConversationStore.SaveState(_projectKey, state);
+
+        Assert.True(File.Exists(GetConversationFilePath(_projectKey, 1)));
+        Assert.Equal(draft.Id, AiConversationStore.LoadState(_projectKey).ActiveConversationId);
+    }
+
+    [Fact]
+    public void WhenDraftIsActiveExistingConversationFilesStayUnchanged()
+    {
+        AiConversation saved = new() { Title = "Saved" };
+        AiConversationState state = new() { ActiveConversationId = saved.Id };
+        state.Conversations.Add(saved);
+        AiConversationStore.SaveState(_projectKey, state);
+        string originalJson = File.ReadAllText(GetConversationFilePath(_projectKey, 1));
+
+        AiConversation draft = new() { IsDraft = true };
+        state.Conversations.Insert(0, draft);
+        state.ActiveConversationId = draft.Id;
+        AiConversationStore.SaveState(_projectKey, state);
+
+        Assert.Equal(originalJson, File.ReadAllText(GetConversationFilePath(_projectKey, 1)));
+        Assert.False(File.Exists(GetConversationFilePath(_projectKey, 2)));
+        Assert.Null(AiConversationStore.LoadState(_projectKey).ActiveConversationId);
+    }
+
+    [Fact]
+    public void WhenConversationListIsReorderedConversationFilesDoNotChange()
+    {
+        AiConversation first = new() { Title = "First" };
+        AiConversation second = new() { Title = "Second" };
+        AiConversationState state = new() { ActiveConversationId = first.Id };
+        state.Conversations.Add(first);
+        state.Conversations.Add(second);
+        AiConversationStore.SaveState(_projectKey, state);
+        string firstJson = File.ReadAllText(GetConversationFilePath(_projectKey, 1));
+        string secondJson = File.ReadAllText(GetConversationFilePath(_projectKey, 2));
+
+        state.Conversations.Reverse();
+        AiConversationStore.SaveState(_projectKey, state);
+
+        Assert.Equal(firstJson, File.ReadAllText(GetConversationFilePath(_projectKey, 1)));
+        Assert.Equal(secondJson, File.ReadAllText(GetConversationFilePath(_projectKey, 2)));
+        Assert.DoesNotContain("\"Order\"", firstJson);
+        Assert.DoesNotContain("\"Order\"", secondJson);
+    }
+
     private static string GetConversationsDirectoryPath(string projectKey)
     {
         return Path.Combine(projectKey, ".kanecode", "conversations");
