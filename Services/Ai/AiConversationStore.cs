@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
@@ -24,34 +25,58 @@ internal static class AiConversationStore
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(projectKey);
 
-        string filePath = GetHistoryFilePath(projectKey);
-        if (!File.Exists(filePath))
+        string directoryPath = GetConversationsDirectoryPath(projectKey);
+        string statePath = Path.Combine(directoryPath, "state.json");
+        string[] conversationPaths = GetConversationPaths(directoryPath);
+        string oldFilePath = GetHistoryFilePath(projectKey);
+        if (File.Exists(statePath) || (conversationPaths.Length > 0 && !File.Exists(oldFilePath)))
         {
-            string legacyFilePath = GetLegacyHistoryFilePath(projectKey);
-            if (!File.Exists(legacyFilePath))
+            AiConversationState state = new();
+            if (File.Exists(statePath))
             {
-                return new AiConversationState();
+                PersistedConversationIndex? index = JsonSerializer.Deserialize<PersistedConversationIndex>(File.ReadAllText(statePath));
+                state.ActiveConversationId = index?.ActiveConversationId;
             }
 
-            AiConversationState legacyState = DeserializeState(File.ReadAllText(legacyFilePath));
-            try
+            List<(AiConversation Conversation, int? Order)> conversations = [];
+            foreach (string path in conversationPaths)
             {
-                SaveState(projectKey, legacyState);
-            }
-            catch (IOException)
-            {
-                // Keep the legacy history available even if the project is read-only.
-            }
-            catch (UnauthorizedAccessException)
-            {
-                // Keep the legacy history available even if the project is read-only.
+                PersistedConversationRecord record = JsonSerializer.Deserialize<PersistedConversationRecord>(File.ReadAllText(path))
+                    ?? throw new InvalidDataException($"Conversation file '{path}' is empty.");
+                conversations.Add((MapConversation(record), record.Order));
             }
 
-            return legacyState;
+            foreach ((AiConversation conversation, int? _) in conversations
+                .OrderBy(item => item.Order ?? int.MaxValue)
+                .ThenByDescending(item => item.Conversation.UpdatedUtc))
+            {
+                state.Conversations.Add(conversation);
+            }
+
+            return state;
         }
 
-        string json = File.ReadAllText(filePath);
-        return DeserializeState(json);
+        string legacyFilePath = File.Exists(oldFilePath) ? oldFilePath : GetLegacyHistoryFilePath(projectKey);
+        if (!File.Exists(legacyFilePath))
+        {
+            return new AiConversationState();
+        }
+
+        AiConversationState legacyState = DeserializeState(File.ReadAllText(legacyFilePath));
+        try
+        {
+            SaveState(projectKey, legacyState);
+        }
+        catch (IOException)
+        {
+            // Keep the legacy history available even if the project is read-only.
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // Keep the legacy history available even if the project is read-only.
+        }
+
+        return legacyState;
     }
 
     internal static void SaveState(string projectKey, AiConversationState state)
@@ -59,29 +84,98 @@ internal static class AiConversationStore
         ArgumentException.ThrowIfNullOrWhiteSpace(projectKey);
         ArgumentNullException.ThrowIfNull(state);
 
-        string filePath = GetHistoryFilePath(projectKey);
-        Directory.CreateDirectory(Path.GetDirectoryName(filePath)!);
-        PersistedConversationState persistedState = new()
-        {
-            ActiveConversationId = state.ActiveConversationId,
-            Conversations = state.Conversations.Select(MapConversation).ToList()
-        };
+        string directoryPath = GetConversationsDirectoryPath(projectKey);
+        Directory.CreateDirectory(directoryPath);
 
-        string json = JsonSerializer.Serialize(persistedState, JsonOptions);
-        string temporaryPath = filePath + ".tmp";
-        File.WriteAllText(temporaryPath, json);
-        File.Move(temporaryPath, filePath, true);
+        Dictionary<string, string> existingPaths = new(StringComparer.Ordinal);
+        int nextNumber = 1;
+        foreach (string path in GetConversationPaths(directoryPath))
+        {
+            PersistedConversationRecord record = JsonSerializer.Deserialize<PersistedConversationRecord>(File.ReadAllText(path))
+                ?? throw new InvalidDataException($"Conversation file '{path}' is empty.");
+            if (!existingPaths.TryAdd(record.Id, path))
+            {
+                throw new InvalidDataException($"Duplicate conversation ID '{record.Id}' in '{directoryPath}'.");
+            }
+
+            string numberText = Path.GetFileNameWithoutExtension(path)["Conversation_".Length..];
+            if (int.TryParse(numberText, NumberStyles.None, CultureInfo.InvariantCulture, out int number))
+            {
+                nextNumber = Math.Max(nextNumber, number + 1);
+            }
+        }
+
+        HashSet<string> savedPaths = new(StringComparer.OrdinalIgnoreCase);
+        for (int index = 0; index < state.Conversations.Count; index++)
+        {
+            AiConversation conversation = state.Conversations[index];
+            if (!existingPaths.TryGetValue(conversation.Id, out string? path))
+            {
+                path = Path.Combine(directoryPath, $"Conversation_{nextNumber++}.json");
+            }
+
+            PersistedConversationRecord record = MapConversation(conversation, index);
+            WriteJsonAtomically(path, record);
+            savedPaths.Add(path);
+        }
+
+        WriteJsonAtomically(Path.Combine(directoryPath, "state.json"), new PersistedConversationIndex
+        {
+            ActiveConversationId = state.ActiveConversationId
+        });
+
+        foreach (string path in GetConversationPaths(directoryPath))
+        {
+            if (!savedPaths.Contains(path))
+            {
+                File.Delete(path);
+            }
+        }
+
+        string oldFilePath = GetHistoryFilePath(projectKey);
+        if (File.Exists(oldFilePath))
+        {
+            File.Delete(oldFilePath);
+        }
     }
 
     internal static void Clear(string projectKey)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(projectKey);
 
-        string filePath = GetHistoryFilePath(projectKey);
-        if (File.Exists(filePath))
+        string directoryPath = GetConversationsDirectoryPath(projectKey);
+        if (Directory.Exists(directoryPath))
         {
-            File.Delete(filePath);
+            Directory.Delete(directoryPath, true);
         }
+
+        string oldFilePath = GetHistoryFilePath(projectKey);
+        if (File.Exists(oldFilePath))
+        {
+            File.Delete(oldFilePath);
+        }
+    }
+
+    private static string GetConversationsDirectoryPath(string projectKey)
+    {
+        return Path.Combine(Path.GetDirectoryName(GetHistoryFilePath(projectKey))!, "conversations");
+    }
+
+    private static string[] GetConversationPaths(string directoryPath)
+    {
+        return Directory.Exists(directoryPath)
+            ? Directory.GetFiles(directoryPath, "Conversation_*.json")
+                .Where(path => int.TryParse(Path.GetFileNameWithoutExtension(path)["Conversation_".Length..],
+                    NumberStyles.None, CultureInfo.InvariantCulture, out _))
+                .ToArray()
+            : [];
+    }
+
+    private static void WriteJsonAtomically<T>(string path, T value)
+    {
+        string temporaryPath = path + ".tmp";
+        File.WriteAllText(temporaryPath, JsonSerializer.Serialize(value, JsonOptions));
+        File.Move(temporaryPath, path, true);
     }
 
     private static string GetHistoryFilePath(string projectKey)
@@ -148,11 +242,12 @@ internal static class AiConversationStore
         return state;
     }
 
-    private static PersistedConversationRecord MapConversation(AiConversation conversation)
+    private static PersistedConversationRecord MapConversation(AiConversation conversation, int? order = null)
     {
         return new PersistedConversationRecord
         {
             Id = conversation.Id,
+            Order = order,
             Title = conversation.Title,
             CreatedUtc = conversation.CreatedUtc,
             UpdatedUtc = conversation.UpdatedUtc,
@@ -293,6 +388,8 @@ internal static class AiConversationStore
     {
         public string Id { get; init; } = string.Empty;
 
+        public int? Order { get; init; }
+
         public string Title { get; init; } = string.Empty;
 
         public DateTimeOffset CreatedUtc { get; init; }
@@ -338,6 +435,11 @@ internal static class AiConversationStore
 
         public string Content { get; init; } = string.Empty;
 
+    }
+
+    private sealed class PersistedConversationIndex
+    {
+        public string? ActiveConversationId { get; init; }
     }
 
     private class PersistedConversationRecordMessage

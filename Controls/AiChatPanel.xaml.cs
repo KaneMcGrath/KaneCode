@@ -821,6 +821,14 @@ public partial class AiChatPanel : UserControl
             {
                 AppendSystemMessage($"Could not save conversation history: {ex.Message}");
             }
+            catch (InvalidDataException ex)
+            {
+                AppendSystemMessage($"Could not save conversation history: {ex.Message}");
+            }
+            catch (JsonException ex)
+            {
+                AppendSystemMessage($"Could not save conversation history: {ex.Message}");
+            }
         }
 
         CancelStreaming();
@@ -1829,6 +1837,14 @@ public partial class AiChatPanel : UserControl
             AppendSystemMessage($"Could not save conversation history: {ex.Message}");
         }
         catch (UnauthorizedAccessException ex)
+        {
+            AppendSystemMessage($"Could not save conversation history: {ex.Message}");
+        }
+        catch (InvalidDataException ex)
+        {
+            AppendSystemMessage($"Could not save conversation history: {ex.Message}");
+        }
+        catch (JsonException ex)
         {
             AppendSystemMessage($"Could not save conversation history: {ex.Message}");
         }

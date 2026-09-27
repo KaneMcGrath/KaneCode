@@ -50,7 +50,8 @@ public sealed class AiConversationStoreTests : IDisposable
         state.Conversations.Add(conversation);
 
         AiConversationStore.SaveState(_projectKey, state);
-        Assert.True(File.Exists(GetHistoryFilePath(_projectKey)));
+        Assert.True(File.Exists(GetConversationFilePath(_projectKey, 1)));
+        Assert.True(File.Exists(GetStateFilePath(_projectKey)));
 
         AiConversationState loadedState = AiConversationStore.LoadState(_projectKey);
 
@@ -193,7 +194,75 @@ public sealed class AiConversationStoreTests : IDisposable
         AiConversationState state = AiConversationStore.LoadState(_projectKey);
 
         Assert.Equal("Earlier chat", Assert.Single(state.Conversations).Title);
-        Assert.True(File.Exists(GetHistoryFilePath(_projectKey)));
+        Assert.True(File.Exists(GetConversationFilePath(_projectKey, 1)));
+    }
+
+    [Fact]
+    public void WhenSavingMultipleConversationsThenEachKeepsItsFileAndRemovedConversationsAreDeleted()
+    {
+        AiConversation first = new() { Title = "First" };
+        AiConversation second = new() { Title = "Second" };
+        AiConversationState state = new() { ActiveConversationId = second.Id };
+        state.Conversations.Add(first);
+        state.Conversations.Add(second);
+
+        AiConversationStore.SaveState(_projectKey, state);
+        Assert.Equal(2, Directory.GetFiles(GetConversationsDirectoryPath(_projectKey), "Conversation_*.json").Length);
+        Assert.Equal(second.Id, AiConversationStore.LoadState(_projectKey).ActiveConversationId);
+
+        state.Conversations.Remove(first);
+        second.Title = "Edited second";
+        AiConversationStore.SaveState(_projectKey, state);
+
+        Assert.False(File.Exists(GetConversationFilePath(_projectKey, 1)));
+        Assert.True(File.Exists(GetConversationFilePath(_projectKey, 2)));
+        Assert.Equal("Edited second", Assert.Single(AiConversationStore.LoadState(_projectKey).Conversations).Title);
+    }
+
+    [Fact]
+    public void WhenConversationFileIsEditedExternallyThenChangesAreLoaded()
+    {
+        AiConversation conversation = new() { Title = "Original" };
+        AiConversationState state = new() { ActiveConversationId = conversation.Id };
+        state.Conversations.Add(conversation);
+        AiConversationStore.SaveState(_projectKey, state);
+
+        string path = GetConversationFilePath(_projectKey, 1);
+        string json = File.ReadAllText(path).Replace("Original", "Edited externally", StringComparison.Ordinal);
+        File.WriteAllText(path, json);
+
+        Assert.Equal("Edited externally", Assert.Single(AiConversationStore.LoadState(_projectKey).Conversations).Title);
+    }
+
+    [Fact]
+    public void WhenLoadingCombinedProjectHistoryThenItMigratesToSeparateFiles()
+    {
+        string oldPath = GetHistoryFilePath(_projectKey);
+        Directory.CreateDirectory(Path.GetDirectoryName(oldPath)!);
+        File.WriteAllText(oldPath, """{"ActiveConversationId":"second","Conversations":[{"Id":"first","Title":"First","Messages":[],"References":[]},{"Id":"second","Title":"Second","Messages":[],"References":[]}]}""");
+
+        AiConversationState state = AiConversationStore.LoadState(_projectKey);
+
+        Assert.Equal("second", state.ActiveConversationId);
+        Assert.Equal(["First", "Second"], state.Conversations.Select(conversation => conversation.Title));
+        Assert.True(File.Exists(GetConversationFilePath(_projectKey, 1)));
+        Assert.True(File.Exists(GetConversationFilePath(_projectKey, 2)));
+        Assert.False(File.Exists(oldPath));
+    }
+
+    private static string GetConversationsDirectoryPath(string projectKey)
+    {
+        return Path.Combine(projectKey, ".kanecode", "conversations");
+    }
+
+    private static string GetConversationFilePath(string projectKey, int number)
+    {
+        return Path.Combine(GetConversationsDirectoryPath(projectKey), $"Conversation_{number}.json");
+    }
+
+    private static string GetStateFilePath(string projectKey)
+    {
+        return Path.Combine(GetConversationsDirectoryPath(projectKey), "state.json");
     }
 
     private static string GetHistoryFilePath(string projectKey)
