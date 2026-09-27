@@ -269,6 +269,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable
         AcceptCurrentConflictCommand = new RelayCommand(param => ResolveConflict(param as GitChangesEntry, GitConflictResolution.AcceptCurrent), _ => _gitService.IsRepositoryOpen);
         AcceptIncomingConflictCommand = new RelayCommand(param => ResolveConflict(param as GitChangesEntry, GitConflictResolution.AcceptIncoming), _ => _gitService.IsRepositoryOpen);
         AcceptBothConflictCommand = new RelayCommand(param => ResolveConflict(param as GitChangesEntry, GitConflictResolution.AcceptBoth), _ => _gitService.IsRepositoryOpen);
+        GitignoreFileCommand = new RelayCommand(param => ExecuteGitOperation(() => ChangesGitService.AddToGitIgnore(AsRelativePath(param))), _ => _gitService.IsRepositoryOpen);
         CommitCommand = new RelayCommand(async _ => await CommitChangesAsync(), _ => _gitService.IsRepositoryOpen);
         CommitGitChangesCommand = new RelayCommand(
             async _ => await CommitChangesFromPanelAsync(),
@@ -339,6 +340,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable
     public ICommand UnstageFileCommand { get; }
     public ICommand UnstageAllCommand { get; }
     public ICommand DiscardFileCommand { get; }
+    public ICommand GitignoreFileCommand { get; }
     public ICommand AcceptCurrentConflictCommand { get; }
     public ICommand AcceptIncomingConflictCommand { get; }
     public ICommand AcceptBothConflictCommand { get; }

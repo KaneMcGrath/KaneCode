@@ -172,6 +172,7 @@ public partial class MainWindow : Window
         GitChangesPanel.AcceptIncomingConflictRequested += GitChangesPanel_AcceptIncomingConflictRequested;
         GitChangesPanel.AcceptBothConflictRequested += GitChangesPanel_AcceptBothConflictRequested;
         GitChangesPanel.AddModelRequested += GitChangesPanel_AddModelRequested;
+        GitChangesPanel.GitignoreRequested += GitChangesPanel_GitignoreRequested;
 
         // Initialize AI provider registry and configure the chat panel
         _aiProviderRegistry.Reload();
@@ -1855,6 +1856,11 @@ public partial class MainWindow : Window
         _viewModel.AcceptBothConflictCommand.Execute(entry);
     }
 
+    private void GitChangesPanel_GitignoreRequested(object? sender, GitChangesEntry entry)
+    {
+        _viewModel.GitignoreFileCommand.Execute(entry);
+    }
+
     private async void TextView_MouseHover(object? sender, MouseEventArgs e)
     {
         if (_isQuickInfoPinned)
@@ -2842,6 +2848,26 @@ public partial class MainWindow : Window
                 catch (JsonException ex)
                 {
                     MessageBox.Show($"Template file is invalid JSON:\n{ex.Message}", "Template Error",
+                        MessageBoxButton.OK, MessageBoxImage.Error);
+                }
+                break;
+
+            case ExplorerAction.Gitignore:
+                try
+                {
+                    foreach (var item in e.Items)
+                    {
+                        if (_viewModel.GitService.IsRepositoryOpen &&
+                            _viewModel.GitService.TryGetRelativePath(item.FullPath, out var relativePath) &&
+                            !string.IsNullOrEmpty(relativePath))
+                        {
+                            _viewModel.GitService.AddToGitIgnore(relativePath);
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show($"Could not add to .gitignore:\n{ex.Message}", "Git Ignore Error",
                         MessageBoxButton.OK, MessageBoxImage.Error);
                 }
                 break;

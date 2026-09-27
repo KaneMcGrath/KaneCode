@@ -456,6 +456,10 @@
                               Header="_Reveal in File Explorer"
                               Click="ContextMenu_RevealInExplorer" />
                     <Separator />
+                    <MenuItem x:Name="ContextMenuGitignore"
+                              Header="Add to .gitignore"
+                              Click="ContextMenu_Gitignore" />
+                    <Separator />
                     <MenuItem Header="Select _All (Ctrl+A)" Click="ContextMenu_SelectAll" />
                 </ContextMenu>
             </TreeView.ContextMenu>

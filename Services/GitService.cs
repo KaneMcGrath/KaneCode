@@ -879,6 +879,68 @@ FodyWeavers.xsd
     }
 
     /// <summary>
+    /// Adds the given repository-relative path to the repository's .gitignore file.
+    /// If the .gitignore file does not exist yet, it is created. The path is added
+    /// only if it is not already present. After adding, repository status is refreshed.
+    /// </summary>
+    /// <param name="relativePath">Repository-relative path to add to .gitignore.</param>
+    internal void AddToGitIgnore(string relativePath)
+    {
+        if (_repository is null)
+        {
+            throw new InvalidOperationException("No repository is open.");
+        }
+
+        if (string.IsNullOrWhiteSpace(relativePath))
+        {
+            throw new ArgumentException("A valid path is required.", nameof(relativePath));
+        }
+
+        var workingDir = _repository.Info.WorkingDirectory;
+        var gitIgnorePath = Path.Combine(workingDir, ".gitignore");
+
+        string? existingContent = null;
+        if (File.Exists(gitIgnorePath))
+        {
+            existingContent = File.ReadAllText(gitIgnorePath);
+        }
+
+        var normalizedPath = NormalizePath(relativePath.Trim());
+
+        // Check if the path is already in .gitignore (exact match or as a sub-path).
+        if (existingContent is not null)
+        {
+            var lines = existingContent.Split('\n');
+            foreach (var line in lines)
+            {
+                var trimmed = line.Trim().TrimEnd('/');
+                if (trimmed == normalizedPath ||
+                    trimmed == normalizedPath.TrimEnd('/'))
+                {
+                    // Already in .gitignore.
+                    RefreshStatus();
+                    return;
+                }
+            }
+        }
+
+        var entry = normalizedPath.EndsWith('/') ? normalizedPath : normalizedPath;
+        if (existingContent is null)
+        {
+            File.WriteAllText(gitIgnorePath, entry);
+        }
+        else
+        {
+            // Ensure there's a trailing newline before appending.
+            var content = existingContent.TrimEnd('\n', '\r');
+            content += "\n" + entry;
+            File.WriteAllText(gitIgnorePath, content);
+        }
+
+        RefreshStatus();
+    }
+
+    /// <summary>
     /// Gets side-by-side diff content for a file by comparing HEAD content to working-tree content.
     /// </summary>
     internal Task<GitFileDiffResult> GetFileDiffAsync(string relativePath, CancellationToken cancellationToken = default)

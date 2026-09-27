@@ -29,7 +29,9 @@ public enum ExplorerAction
     /// <summary>Rebuild the explorer tree.</summary>
     Refresh,
     /// <summary>Ask the host to supply the list of file templates.</summary>
-    RequestTemplates
+    RequestTemplates,
+    /// <summary>Add the primary item (or all selected items) to .gitignore.</summary>
+    Gitignore
 }
 
 /// <summary>Event args for <see cref="ExplorerPanel.ExplorerActionRequested"/>.</summary>
@@ -876,6 +878,7 @@ public partial class ExplorerPanel : UserControl
         ContextMenuDelete.IsEnabled = hasSelection;
         ContextMenuCopyPath.IsEnabled = hasSelection;
         ContextMenuReveal.IsEnabled = _primaryItem is not null;
+        ContextMenuGitignore.IsEnabled = hasSelection;
     }
 
     private void ContextMenu_Open(object sender, RoutedEventArgs e) =>
@@ -901,6 +904,9 @@ public partial class ExplorerPanel : UserControl
     private void ContextMenu_CopyPath(object sender, RoutedEventArgs e) => CopyPaths();
 
     private void ContextMenu_RevealInExplorer(object sender, RoutedEventArgs e) => RevealInFileExplorer();
+
+    private void ContextMenu_Gitignore(object sender, RoutedEventArgs e) =>
+        RaiseAction(ExplorerAction.Gitignore, _selectedItems.ToList());
 
     private void ContextMenu_SelectAll(object sender, RoutedEventArgs e) => SelectAllVisible();
 

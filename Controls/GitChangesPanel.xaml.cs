@@ -179,6 +179,9 @@ public partial class GitChangesPanel : UserControl
     /// <summary>Raised when the user chooses "Accept Both" conflict resolution for a file.</summary>
     public event EventHandler<GitChangesEntry>? AcceptBothConflictRequested;
 
+    /// <summary>Raised when the user requests adding a file to .gitignore.</summary>
+    public event EventHandler<GitChangesEntry>? GitignoreRequested;
+
     private static void OnUnstagedChangesChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is GitChangesPanel panel)
@@ -416,6 +419,22 @@ public partial class GitChangesPanel : UserControl
         if (UnstagedList.SelectedItem is GitChangesEntry entry)
         {
             AcceptBothConflictRequested?.Invoke(this, entry);
+        }
+    }
+
+    private void UnstagedContextMenu_Gitignore(object sender, RoutedEventArgs e)
+    {
+        if (UnstagedList.SelectedItem is GitChangesEntry entry)
+        {
+            GitignoreRequested?.Invoke(this, entry);
+        }
+    }
+
+    private void StagedContextMenu_Gitignore(object sender, RoutedEventArgs e)
+    {
+        if (StagedList.SelectedItem is GitChangesEntry entry)
+        {
+            GitignoreRequested?.Invoke(this, entry);
         }
     }
 
