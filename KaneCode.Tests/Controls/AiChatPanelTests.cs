@@ -363,6 +363,8 @@ public class AiChatPanelTests
         List<AiChatMessage> persistedConversationHistory =
         [
             new(AiChatRole.System, "System prompt"),
+            new(AiChatRole.User, "Earlier question") { RequestContent = "Earlier context\n\nEarlier question" },
+            new(AiChatRole.Assistant, "Earlier answer"),
             new(AiChatRole.User, "Explain this file")
         ];
 
@@ -371,6 +373,7 @@ public class AiChatPanelTests
             "Attached context\n\nExplain this file");
 
         Assert.Equal("Explain this file", persistedConversationHistory[^1].Content);
+        Assert.Equal("Earlier context\n\nEarlier question", requestConversationHistory[1].Content);
         Assert.Equal("Attached context\n\nExplain this file", requestConversationHistory[^1].Content);
     }
 

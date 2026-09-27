@@ -7,11 +7,11 @@ using KaneCode.Models;
 namespace KaneCode.Services.Ai;
 
 /// <summary>
-/// Persists AI conversations per project key under PortablePathProvider.BaseDirectory.
+/// Persists AI conversations in the loaded project's .kanecode directory.
 /// </summary>
 internal static class AiConversationStore
 {
-    private static readonly string HistoryDirectory = Path.Combine(
+    private static readonly string LegacyHistoryDirectory = Path.Combine(
         PortablePathProvider.BaseDirectory,
         "ai-chat-history");
 
@@ -27,7 +27,27 @@ internal static class AiConversationStore
         string filePath = GetHistoryFilePath(projectKey);
         if (!File.Exists(filePath))
         {
-            return new AiConversationState();
+            string legacyFilePath = GetLegacyHistoryFilePath(projectKey);
+            if (!File.Exists(legacyFilePath))
+            {
+                return new AiConversationState();
+            }
+
+            AiConversationState legacyState = DeserializeState(File.ReadAllText(legacyFilePath));
+            try
+            {
+                SaveState(projectKey, legacyState);
+            }
+            catch (IOException)
+            {
+                // Keep the legacy history available even if the project is read-only.
+            }
+            catch (UnauthorizedAccessException)
+            {
+                // Keep the legacy history available even if the project is read-only.
+            }
+
+            return legacyState;
         }
 
         string json = File.ReadAllText(filePath);
@@ -39,9 +59,8 @@ internal static class AiConversationStore
         ArgumentException.ThrowIfNullOrWhiteSpace(projectKey);
         ArgumentNullException.ThrowIfNull(state);
 
-        Directory.CreateDirectory(HistoryDirectory);
-
         string filePath = GetHistoryFilePath(projectKey);
+        Directory.CreateDirectory(Path.GetDirectoryName(filePath)!);
         PersistedConversationState persistedState = new()
         {
             ActiveConversationId = state.ActiveConversationId,
@@ -49,14 +68,16 @@ internal static class AiConversationStore
         };
 
         string json = JsonSerializer.Serialize(persistedState, JsonOptions);
-        File.WriteAllText(filePath, json);
+        string temporaryPath = filePath + ".tmp";
+        File.WriteAllText(temporaryPath, json);
+        File.Move(temporaryPath, filePath, true);
     }
 
     internal static void Clear(string projectKey)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(projectKey);
 
-        var filePath = GetHistoryFilePath(projectKey);
+        string filePath = GetHistoryFilePath(projectKey);
         if (File.Exists(filePath))
         {
             File.Delete(filePath);
@@ -65,8 +86,15 @@ internal static class AiConversationStore
 
     private static string GetHistoryFilePath(string projectKey)
     {
+        string fullPath = Path.GetFullPath(projectKey);
+        string projectRoot = File.Exists(fullPath) ? Path.GetDirectoryName(fullPath)! : fullPath;
+        return Path.Combine(projectRoot, ".kanecode", "ai-conversations.json");
+    }
+
+    private static string GetLegacyHistoryFilePath(string projectKey)
+    {
         string hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(projectKey))).ToLowerInvariant();
-        return Path.Combine(HistoryDirectory, $"{hash}.json");
+        return Path.Combine(LegacyHistoryDirectory, $"{hash}.json");
     }
 
     private static AiConversationState DeserializeState(string json)
@@ -76,6 +104,11 @@ internal static class AiConversationStore
             PersistedConversationState? persistedState = JsonSerializer.Deserialize<PersistedConversationState>(json);
             if (persistedState is not null && persistedState.Conversations is not null)
             {
+                if (persistedState.SchemaVersion > 2)
+                {
+                    throw new InvalidDataException($"Unsupported conversation schema version {persistedState.SchemaVersion}.");
+                }
+
                 AiConversationState state = new()
                 {
                     ActiveConversationId = persistedState.ActiveConversationId
@@ -124,6 +157,17 @@ internal static class AiConversationStore
             CreatedUtc = conversation.CreatedUtc,
             UpdatedUtc = conversation.UpdatedUtc,
             ProjectContextInjected = conversation.ProjectContextInjected,
+            EnabledTools = conversation.EnabledTools?.ToList(),
+            SystemPrompt = conversation.SystemPrompt,
+            BaseModeId = conversation.BaseModeId,
+            ModeId = conversation.ModeId,
+            ParentConversationId = conversation.ParentConversationId,
+            ParentMessageIndex = conversation.ParentMessageIndex,
+            AgentId = conversation.AgentId,
+            CurrentProviderId = conversation.CurrentProviderId,
+            CurrentProviderLabel = conversation.CurrentProviderLabel,
+            CurrentModelId = conversation.CurrentModelId,
+            ModelUses = conversation.ModelUses.ToList(),
             Messages = conversation.Messages.Select(MapMessage).ToList(),
             References = conversation.References.Select(MapReference).ToList()
         };
@@ -135,9 +179,11 @@ internal static class AiConversationStore
         {
             Role = message.Role.ToString(),
             Content = message.Content,
+            RequestContent = message.RequestContent,
             ThinkingContent = message.ThinkingContent,
             ToolCallId = message.ToolCallId,
             Details = message.Details,
+            Images = message.Images?.ToList(),
             ToolCalls = message.ToolCalls?.Select(tc => new AiToolCallRequestRecord
             {
                 Id = tc.Id,
@@ -166,8 +212,19 @@ internal static class AiConversationStore
             Title = string.IsNullOrWhiteSpace(conversation.Title) ? "New conversation" : conversation.Title,
             CreatedUtc = conversation.CreatedUtc == default ? DateTimeOffset.UtcNow : conversation.CreatedUtc,
             UpdatedUtc = conversation.UpdatedUtc == default ? DateTimeOffset.UtcNow : conversation.UpdatedUtc,
-            ProjectContextInjected = conversation.ProjectContextInjected
+            ProjectContextInjected = conversation.ProjectContextInjected,
+            EnabledTools = conversation.EnabledTools is null ? null : new HashSet<string>(conversation.EnabledTools, StringComparer.Ordinal),
+            SystemPrompt = conversation.SystemPrompt,
+            BaseModeId = conversation.BaseModeId,
+            ModeId = conversation.ModeId,
+            ParentConversationId = conversation.ParentConversationId,
+            ParentMessageIndex = conversation.ParentMessageIndex,
+            AgentId = conversation.AgentId,
+            CurrentProviderId = conversation.CurrentProviderId,
+            CurrentProviderLabel = conversation.CurrentProviderLabel,
+            CurrentModelId = conversation.CurrentModelId
         };
+        mappedConversation.ModelUses.AddRange(conversation.ModelUses ?? []);
         mappedConversation.Messages.AddRange((conversation.Messages ?? []).Select(MapMessage));
         mappedConversation.References.AddRange((conversation.References ?? []).Select(MapReference));
         return mappedConversation;
@@ -177,9 +234,11 @@ internal static class AiConversationStore
     {
         return new AiChatMessage(ParseRole(record.Role), record.Content)
         {
+            RequestContent = record.RequestContent,
             ThinkingContent = record.ThinkingContent,
             ToolCallId = record.ToolCallId,
             Details = record.Details,
+            Images = record.Images,
             ToolCalls = record.ToolCalls?.Select(tc => new AiToolCallRequest(tc.Id, tc.FunctionName, tc.ArgumentsJson)).ToList()
         };
     }
@@ -223,6 +282,8 @@ internal static class AiConversationStore
 
     private sealed class PersistedConversationState
     {
+        public int SchemaVersion { get; init; } = 2;
+
         public string? ActiveConversationId { get; init; }
 
         public List<PersistedConversationRecord> Conversations { get; init; } = [];
@@ -240,6 +301,28 @@ internal static class AiConversationStore
 
         public bool ProjectContextInjected { get; init; }
 
+        public List<string>? EnabledTools { get; init; }
+
+        public string? SystemPrompt { get; init; }
+
+        public string? BaseModeId { get; init; }
+
+        public string? ModeId { get; init; }
+
+        public string? ParentConversationId { get; init; }
+
+        public int? ParentMessageIndex { get; init; }
+
+        public string? AgentId { get; init; }
+
+        public string? CurrentProviderId { get; init; }
+
+        public string? CurrentProviderLabel { get; init; }
+
+        public string? CurrentModelId { get; init; }
+
+        public List<AiConversationModelUse>? ModelUses { get; init; }
+
         public List<PersistedConversationRecordMessage>? Messages { get; init; }
 
         public List<PersistedReferenceRecord>? References { get; init; }
@@ -254,6 +337,7 @@ internal static class AiConversationStore
         public string DisplayName { get; init; } = string.Empty;
 
         public string Content { get; init; } = string.Empty;
+
     }
 
     private class PersistedConversationRecordMessage
@@ -262,11 +346,15 @@ internal static class AiConversationStore
 
         public string Content { get; init; } = string.Empty;
 
+        public string? RequestContent { get; init; }
+
         public string? ThinkingContent { get; init; }
 
         public string? ToolCallId { get; init; }
 
         public string? Details { get; init; }
+
+        public List<AiChatImagePart>? Images { get; init; }
 
         public List<AiToolCallRequestRecord>? ToolCalls { get; init; }
     }

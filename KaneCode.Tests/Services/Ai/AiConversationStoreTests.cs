@@ -9,11 +9,20 @@ namespace KaneCode.Tests.Services.Ai;
 
 public sealed class AiConversationStoreTests : IDisposable
 {
-    private readonly string _projectKey = $"conversation-store-test-{Guid.NewGuid():N}";
+    private readonly string _projectKey = Path.Combine(Path.GetTempPath(), $"conversation-store-test-{Guid.NewGuid():N}");
 
     public void Dispose()
     {
         AiConversationStore.Clear(_projectKey);
+        string legacyPath = GetLegacyHistoryFilePath(_projectKey);
+        if (File.Exists(legacyPath))
+        {
+            File.Delete(legacyPath);
+        }
+        if (Directory.Exists(_projectKey))
+        {
+            Directory.Delete(_projectKey, true);
+        }
     }
 
     [Fact]
@@ -25,7 +34,10 @@ public sealed class AiConversationStoreTests : IDisposable
             ProjectContextInjected = true
         };
         conversation.Messages.Add(new AiChatMessage(AiChatRole.System, "Project context"));
-        conversation.Messages.Add(new AiChatMessage(AiChatRole.User, "Please inspect Program.cs"));
+        conversation.Messages.Add(new AiChatMessage(AiChatRole.User, "Please inspect Program.cs")
+        {
+            RequestContent = "[File: Program.cs]\nclass Program { }\n\nPlease inspect Program.cs"
+        });
         conversation.References.Add(new AiChatReference(AiReferenceKind.File, @"K:\Project\Program.cs")
         {
             Content = "class Program { }"
@@ -38,6 +50,7 @@ public sealed class AiConversationStoreTests : IDisposable
         state.Conversations.Add(conversation);
 
         AiConversationStore.SaveState(_projectKey, state);
+        Assert.True(File.Exists(GetHistoryFilePath(_projectKey)));
 
         AiConversationState loadedState = AiConversationStore.LoadState(_projectKey);
 
@@ -46,6 +59,7 @@ public sealed class AiConversationStoreTests : IDisposable
         Assert.Equal("Investigate build failures", loadedState.Conversations[0].Title);
         Assert.True(loadedState.Conversations[0].ProjectContextInjected);
         Assert.Equal(2, loadedState.Conversations[0].Messages.Count);
+        Assert.StartsWith("[File: Program.cs]", loadedState.Conversations[0].Messages[1].RequestContent);
         Assert.Single(loadedState.Conversations[0].References);
         Assert.Equal("class Program { }", loadedState.Conversations[0].References[0].Content);
     }
@@ -81,6 +95,48 @@ public sealed class AiConversationStoreTests : IDisposable
             loadedState.Conversations[0].Messages, m => m.Role == AiChatRole.Tool);
         Assert.Equal("Edit applied at line 1 in 'Program.cs'.", toolMessage.Content);
         Assert.Equal("Edited 'Program.cs'\nLine 1\nDiff:\n- old\n+ new", toolMessage.Details);
+    }
+
+    [Fact]
+    public void WhenSavingConversationThenModeImagesModelUseAndBranchLinksRoundTrip()
+    {
+        AiConversation conversation = new()
+        {
+            Title = "Review screenshot",
+            ModeId = "custom",
+            BaseModeId = "agent",
+            SystemPrompt = "Review the image",
+            EnabledTools = ["read_file"],
+            ParentConversationId = "parent-1",
+            ParentMessageIndex = 4,
+            AgentId = "agent-1",
+            CurrentProviderId = "googlegemini",
+            CurrentProviderLabel = "Work Gemini",
+            CurrentModelId = "gemini-2.5-pro"
+        };
+        conversation.ModelUses.Add(new AiConversationModelUse("googlegemini", "Google Gemini", "gemini-2.5-pro", "Work Gemini"));
+        conversation.Messages.Add(new AiChatMessage(AiChatRole.User, "What is shown?")
+        {
+            Images = [new AiChatImagePart("YWJj", "image/png")]
+        });
+        AiConversationState state = new() { ActiveConversationId = conversation.Id };
+        state.Conversations.Add(conversation);
+
+        AiConversationStore.SaveState(_projectKey, state);
+        AiConversation loaded = Assert.Single(AiConversationStore.LoadState(_projectKey).Conversations);
+
+        Assert.Equal("custom", loaded.ModeId);
+        Assert.Equal("agent", loaded.BaseModeId);
+        Assert.Equal("Review the image", loaded.SystemPrompt);
+        Assert.Contains("read_file", loaded.EnabledTools!);
+        Assert.Equal("parent-1", loaded.ParentConversationId);
+        Assert.Equal(4, loaded.ParentMessageIndex);
+        Assert.Equal("agent-1", loaded.AgentId);
+        Assert.Equal("googlegemini", loaded.CurrentProviderId);
+        Assert.Equal("Work Gemini", loaded.CurrentProviderLabel);
+        Assert.Equal("gemini-2.5-pro", loaded.CurrentModelId);
+        Assert.Equal("gemini-2.5-pro", Assert.Single(loaded.ModelUses).ModelId);
+        Assert.Equal("YWJj", Assert.Single(Assert.Single(loaded.Messages).Images!).Base64Data);
     }
 
     [Fact]
@@ -127,13 +183,29 @@ public sealed class AiConversationStoreTests : IDisposable
         Assert.Equal(loadedState.Conversations[0].Id, loadedState.ActiveConversationId);
     }
 
+    [Fact]
+    public void WhenLoadingOldApplicationHistoryThenItIsCopiedIntoTheProject()
+    {
+        string legacyPath = GetLegacyHistoryFilePath(_projectKey);
+        Directory.CreateDirectory(Path.GetDirectoryName(legacyPath)!);
+        File.WriteAllText(legacyPath, """{"ActiveConversationId":"old","Conversations":[{"Id":"old","Title":"Earlier chat","Messages":[],"References":[]}]}""");
+
+        AiConversationState state = AiConversationStore.LoadState(_projectKey);
+
+        Assert.Equal("Earlier chat", Assert.Single(state.Conversations).Title);
+        Assert.True(File.Exists(GetHistoryFilePath(_projectKey)));
+    }
+
     private static string GetHistoryFilePath(string projectKey)
+    {
+        return Path.Combine(projectKey, ".kanecode", "ai-conversations.json");
+    }
+
+    private static string GetLegacyHistoryFilePath(string projectKey)
     {
         string hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(projectKey))).ToLowerInvariant();
         return Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "KaneCode",
-            "ai-chat-history",
-            $"{hash}.json");
+            "KaneCode", "ai-chat-history", $"{hash}.json");
     }
 }

@@ -59,6 +59,15 @@ internal static class GeneralSettingsManager
         SaveDto(dto);
     }
 
+    public static bool LoadSaveAiConversations() => LoadDto()?.SaveAiConversations ?? true;
+
+    public static void SaveAiConversations(bool enabled)
+    {
+        GeneralSettingsDto dto = LoadDto() ?? new GeneralSettingsDto();
+        dto.SaveAiConversations = enabled;
+        SaveDto(dto);
+    }
+
     /// <summary>
     /// Loads the short name of the template most recently used to create a project.
     /// Returns null if the user has not created a project yet.
@@ -129,6 +138,8 @@ internal static class GeneralSettingsManager
         public string DefaultProjectFolder { get; set; } = string.Empty;
 
         public string? ThemeName { get; set; }
+
+        public bool SaveAiConversations { get; set; } = true;
 
         /// <summary>Short name of the template last used in the New Project dialog.</summary>
         public string? LastProjectTemplate { get; set; }

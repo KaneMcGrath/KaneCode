@@ -56,6 +56,7 @@ public partial class OptionsWindow : Window
 
         // Save auto-context rules
         AutoContextSettingsManager.Save(_autoContextRules);
+        GeneralSettingsManager.SaveAiConversations(SaveAiConversationsCheckBox.IsChecked == true);
 
         // Save ticket system settings
         TicketSettingsManager.Save(new TicketSettings
@@ -97,6 +98,7 @@ public partial class OptionsWindow : Window
 
         // Initialize the default project folder field
         DefaultProjectFolderTextBox.Text = GeneralSettingsManager.LoadDefaultProjectFolder();
+        SaveAiConversationsCheckBox.IsChecked = GeneralSettingsManager.LoadSaveAiConversations();
 
         // Load auto-context rules
         foreach (string rule in AutoContextSettingsManager.Load())

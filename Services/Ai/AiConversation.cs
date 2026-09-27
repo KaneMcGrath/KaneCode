@@ -37,10 +37,34 @@ internal sealed class AiConversation
     /// </summary>
     public string? BaseModeId { get; set; }
 
+    /// <summary>Mode selected for this conversation, including custom modes.</summary>
+    public string? ModeId { get; set; }
+
+    /// <summary>Parent and branch point for a future fork or agent conversation.</summary>
+    public string? ParentConversationId { get; set; }
+
+    public int? ParentMessageIndex { get; set; }
+
+    public string? AgentId { get; set; }
+
+    public string? CurrentProviderId { get; set; }
+
+    public string? CurrentProviderLabel { get; set; }
+
+    public string? CurrentModelId { get; set; }
+
+    /// <summary>Providers and models that have produced messages in this conversation.</summary>
+    public List<AiConversationModelUse> ModelUses { get; } = [];
+
+    public string HistorySummary => $"{UpdatedUtc.ToLocalTime():g}  ·  {Messages.Count} messages" +
+        (ModelUses.Count == 0 ? string.Empty : $"  ·  {ModelUses[^1].ProviderName} / {ModelUses[^1].ModelId}");
+
     public List<AiChatMessage> Messages { get; } = [];
 
     public List<AiChatReference> References { get; } = [];
 }
+
+internal sealed record AiConversationModelUse(string ProviderId, string ProviderName, string ModelId, string? ProviderLabel = null);
 
 /// <summary>
 /// Stores all persisted conversations for a project and tracks the active one.

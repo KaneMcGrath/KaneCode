@@ -148,6 +148,15 @@
                            Foreground="{DynamicResource WindowForeground}"
                            Margin="0,0,0,12" />
 
+                <StackPanel DockPanel.Dock="Top" Margin="0,0,0,16">
+                    <CheckBox x:Name="SaveAiConversationsCheckBox"
+                              Content="Save AI conversations in each project's .kanecode folder"
+                              Foreground="{DynamicResource WindowForeground}" />
+                    <TextBlock Text="Saved conversations include messages, attached context, model history, and chat settings."
+                               Margin="22,4,0,0" FontSize="11" TextWrapping="Wrap"
+                               Foreground="{DynamicResource PanelForeground}" />
+                </StackPanel>
+
                 <!-- Toolbar -->
                 <StackPanel DockPanel.Dock="Top"
                             Orientation="Horizontal"

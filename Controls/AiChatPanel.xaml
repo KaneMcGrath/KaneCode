@@ -36,41 +36,49 @@
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <ComboBox x:Name="ConversationSelector"
-                              SelectionChanged="ConversationSelector_SelectionChanged"
-                              DisplayMemberPath="Title"
-                              FontSize="11"
-                              MinWidth="0"
-                              Height="28"
-                              HorizontalAlignment="Stretch"
-                              VerticalAlignment="Center"
-                              Margin="0,0,6,0"
-                              Foreground="{DynamicResource AiChatForeground}"
-                              Background="{DynamicResource AiChatInputBackground}"
-                              BorderBrush="{DynamicResource AiChatBorder}"
-                              BorderThickness="1"
-                              ToolTip="Select an AI conversation">
-                        <ComboBox.Resources>
-                            <SolidColorBrush x:Key="{x:Static SystemColors.WindowBrushKey}"
-                                             Color="{Binding Color, Source={DynamicResource AiChatInputBackground}}" />
-                            <SolidColorBrush x:Key="{x:Static SystemColors.ControlBrushKey}"
-                                             Color="{Binding Color, Source={DynamicResource AiChatInputBackground}}" />
-                            <Style TargetType="ComboBoxItem">
-                                <Setter Property="Background" Value="{DynamicResource AiChatInputBackground}" />
-                                <Setter Property="Foreground" Value="{DynamicResource AiChatForeground}" />
-                                <Style.Triggers>
-                                    <Trigger Property="IsHighlighted" Value="True">
-                                        <Setter Property="Background" Value="{DynamicResource ButtonMouseOverBackground}" />
-                                        <Setter Property="Foreground" Value="{DynamicResource AiChatSendButtonForeground}" />
-                                    </Trigger>
-                                    <Trigger Property="IsSelected" Value="True">
-                                        <Setter Property="Background" Value="{DynamicResource ButtonPressedBackground}" />
-                                        <Setter Property="Foreground" Value="{DynamicResource AiChatSendButtonForeground}" />
-                                    </Trigger>
-                                </Style.Triggers>
-                            </Style>
-                        </ComboBox.Resources>
-                    </ComboBox>
+                    <Grid Margin="0,0,6,0">
+                        <Button x:Name="ConversationBrowserButton" Height="28"
+                                Click="ConversationBrowserButton_Click"
+                                HorizontalContentAlignment="Left" Padding="8,2"
+                                Foreground="{DynamicResource AiChatForeground}"
+                                Background="{DynamicResource AiChatInputBackground}"
+                                BorderBrush="{DynamicResource AiChatBorder}"
+                                ToolTip="Browse saved conversations" />
+                        <Popup x:Name="ConversationBrowserPopup"
+                               PlacementTarget="{Binding ElementName=ConversationBrowserButton}"
+                               Placement="Bottom" StaysOpen="False" AllowsTransparency="True">
+                            <Border Width="390" MaxHeight="440" Padding="10"
+                                    Background="{DynamicResource AiChatInputBackground}"
+                                    BorderBrush="{DynamicResource AiChatBorder}" BorderThickness="1">
+                                <DockPanel>
+                                    <TextBox x:Name="ConversationSearchBox" DockPanel.Dock="Top"
+                                             Margin="0,0,0,8" Padding="6,4"
+                                             TextChanged="ConversationSearchBox_TextChanged"
+                                             ToolTip="Search conversation titles and messages" />
+                                    <TextBlock x:Name="ConversationCountText" DockPanel.Dock="Bottom"
+                                               Margin="0,8,0,0" FontSize="11"
+                                               Foreground="{DynamicResource AiChatForeground}" />
+                                    <ListBox x:Name="ConversationBrowserList"
+                                             MaxHeight="350" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                             SelectionChanged="ConversationBrowserList_SelectionChanged"
+                                             Background="{DynamicResource AiChatInputBackground}"
+                                             Foreground="{DynamicResource AiChatForeground}"
+                                             BorderThickness="0">
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <StackPanel Margin="2,5">
+                                                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold"
+                                                               TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Text="{Binding HistorySummary}" FontSize="10"
+                                                               Opacity="0.75" TextTrimming="CharacterEllipsis" />
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
+                                </DockPanel>
+                            </Border>
+                        </Popup>
+                    </Grid>
                     <Button x:Name="NewConversationButton"
                             Grid.Column="1"
                             Height="28"

@@ -357,6 +357,16 @@ public partial class MainWindow : Window
     /// </summary>
     private void OnViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(MainViewModel.LoadedWorkspacePath))
+        {
+            AiChatPanel.ReloadConversationForCurrentProject();
+            if (!string.IsNullOrWhiteSpace(_viewModel.LoadedWorkspacePath) &&
+                (!AiChatPanel.HasSavedConversations || !AiChatPanel.HasSavedConversationMode))
+            {
+                AiChatPanel.SwitchToMode(GetDefaultAgentModeId());
+            }
+        }
+
         if (e.PropertyName == nameof(MainViewModel.ActiveTab))
         {
             // Sync the TabControl's visual selection when ActiveTab changes
@@ -390,11 +400,6 @@ public partial class MainWindow : Window
             && !string.IsNullOrWhiteSpace(_viewModel.ProjectRootPath))
         {
             PowerShellPanel.SetWorkingDirectory(_viewModel.ProjectRootPath);
-            // A project, solution, or folder was loaded — switch from Application mode
-            // to the user's default agent mode (their chosen default preset, or the
-            // built-in Agent mode when no preset is marked as default) so the AI can
-            // inspect files, gather diagnostics, and make edits.
-            AiChatPanel.SwitchToMode(GetDefaultAgentModeId());
         }
 
         if (e.PropertyName == nameof(MainViewModel.ProjectItems))

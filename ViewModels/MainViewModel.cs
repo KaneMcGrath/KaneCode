@@ -1800,6 +1800,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable
 
             ProjectRootPath = projectDir;
             _loadedProjectOrSolutionPath = projectPath;
+            OnPropertyChanged(nameof(LoadedWorkspacePath));
             var root = EditorService.BuildProjectTree(projectPath);
             RestoreExpandedPaths(root, expandedPaths);
             ProjectItems = new ObservableCollection<ProjectItem> { root };
@@ -1871,6 +1872,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable
 
             ProjectRootPath = solutionDir;
             _loadedProjectOrSolutionPath = solutionPath;
+            OnPropertyChanged(nameof(LoadedWorkspacePath));
             _loadedSolutionProjectPaths = result.Projects.Select(p => p.ProjectPath).ToList();
             var projectPaths = result.Projects.Select(p => p.ProjectPath).ToList();
             var root = EditorService.BuildSolutionTree(solutionPath, projectPaths);
@@ -2140,6 +2142,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable
 
         ProjectRootPath = rootPath;
         _loadedProjectOrSolutionPath = null;
+        OnPropertyChanged(nameof(LoadedWorkspacePath));
         var root = EditorService.BuildFileTree(rootPath);
         ProjectItems = new ObservableCollection<ProjectItem>(root.Children);
         ConfigureExplorerWatcher(rootPath);

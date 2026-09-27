@@ -30,6 +30,9 @@ internal sealed record AiChatImagePart(string Base64Data, string MimeType);
 /// </summary>
 internal sealed record AiChatMessage(AiChatRole Role, string Content)
 {
+    /// <summary>Exact user content sent to the model, including one-shot context.</summary>
+    public string? RequestContent { get; init; }
+
     /// <summary>
     /// Thinking/reasoning text associated with the assistant message.
     /// This is retained for UI rendering and is sent back to the model as
