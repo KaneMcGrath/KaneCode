@@ -249,6 +249,38 @@ public class RoslynWorkspaceServiceTests : IDisposable
             p => p.Equals(filePath, StringComparison.OrdinalIgnoreCase));
     }
 
+    [Fact]
+    public async Task WhenMSBuildDocumentIsClosedAndReopenedThenProjectIsNotModified()
+    {
+        string projectPath = Path.Combine(_tempDir, "TestProject.csproj");
+        string featuresDirectory = Path.Combine(_tempDir, "Features");
+        string sourcePath = Path.Combine(featuresDirectory, "Nested.cs");
+        string rootDuplicatePath = Path.Combine(_tempDir, "Nested.cs");
+        string projectText = "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup></Project>";
+        Directory.CreateDirectory(featuresDirectory);
+        File.WriteAllText(projectPath, projectText);
+        File.WriteAllText(sourcePath, "class Nested { }");
+
+        await MSBuildProjectLoader.LoadProjectAsync(projectPath, _service);
+        Assert.True(_service.HasMSBuildWorkspace);
+        Assert.NotNull(_service.GetDocument(sourcePath));
+
+        await _service.CloseDocumentAsync(sourcePath);
+        Assert.NotNull(_service.GetDocument(sourcePath));
+
+        File.WriteAllText(sourcePath, "class Nested { int Value; }");
+        DocumentId? reopenedId = await _service.OpenOrUpdateDocumentAsync(sourcePath, File.ReadAllText(sourcePath));
+        Assert.NotNull(reopenedId);
+
+        string newSourcePath = Path.Combine(featuresDirectory, "NewFile.cs");
+        File.WriteAllText(newSourcePath, "class NewFile { }");
+        DocumentId? notYetLoadedId = await _service.OpenOrUpdateDocumentAsync(newSourcePath, File.ReadAllText(newSourcePath));
+
+        Assert.Null(notYetLoadedId);
+        Assert.Equal(projectText, File.ReadAllText(projectPath));
+        Assert.False(File.Exists(rootDuplicatePath));
+    }
+
     // --- Incremental text changes ---
 
     [Fact]

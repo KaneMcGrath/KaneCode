@@ -2344,6 +2344,15 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable
                 {
                     _ = _roslynService.UpdateDocumentTextAsync(tab.FilePath, _editor.Text);
                 }
+                else if (_roslynService.HasMSBuildWorkspace)
+                {
+                    // SDK-style projects discover new .cs files through MSBuild's
+                    // implicit glob. Reload to include one without editing the csproj.
+                    if (_roslynService.IsInsideLoadedProjectDirectory(tab.FilePath))
+                    {
+                        QueueProjectFileReload();
+                    }
+                }
                 else
                 {
                     _ = _roslynService.OpenOrUpdateDocumentAsync(tab.FilePath, _editor.Text);
@@ -2638,6 +2647,10 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable
         }
 
         RefreshProjectItems();
+        if (_roslynService.HasMSBuildWorkspace)
+        {
+            QueueProjectFileReload();
+        }
     }
 
     /// <summary>
@@ -2721,6 +2734,10 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable
             }
 
             RefreshProjectItems();
+            if (_roslynService.HasMSBuildWorkspace)
+            {
+                QueueProjectFileReload();
+            }
         }
         catch (IOException ex)
         {
@@ -4240,6 +4257,12 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable
                 "Multi-File Edit Warning",
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning);
+        }
+
+        if (_roslynService.HasMSBuildWorkspace
+            && (editResult.AddedFiles.Count > 0 || editResult.RemovedFiles.Count > 0))
+        {
+            QueueProjectFileReload();
         }
 
         ScheduleRoslynAnalysis();

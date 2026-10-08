@@ -2,6 +2,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Host.Mef;
+using Microsoft.CodeAnalysis.MSBuild;
 using Microsoft.CodeAnalysis.Text;
 using System.Collections.Concurrent;
 using System.Collections.Immutable;
@@ -82,9 +83,10 @@ internal sealed class RoslynWorkspaceService : IDisposable
     }
 
     /// <summary>
-    /// Opens or updates a document in the workspace.
+    /// Opens or updates a document in the workspace. Returns null when an MSBuild
+    /// workspace has not loaded the file; its project must be reloaded first.
     /// </summary>
-    public async Task<DocumentId> OpenOrUpdateDocumentAsync(string filePath, string text, CancellationToken cancellationToken = default)
+    public async Task<DocumentId?> OpenOrUpdateDocumentAsync(string filePath, string text, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(filePath);
         ArgumentNullException.ThrowIfNull(text);
@@ -104,22 +106,43 @@ internal sealed class RoslynWorkspaceService : IDisposable
     /// Opens or updates a document without acquiring the lock.
     /// The caller must already hold <see cref="_workspaceLock"/>.
     /// </summary>
-    private DocumentId OpenOrUpdateDocumentUnsafe(string filePath, string text)
+    private DocumentId? OpenOrUpdateDocumentUnsafe(string filePath, string text)
     {
-        var sourceText = SourceText.From(text);
-        _sourceTextCache[filePath] = sourceText;
+        SourceText sourceText = SourceText.From(text);
 
-        if (_documentIds.TryGetValue(filePath, out var existingId))
+        if (_documentIds.TryGetValue(filePath, out DocumentId? existingId))
         {
-            var updatedSolution = _workspace.CurrentSolution.WithDocumentText(existingId, sourceText);
+            _sourceTextCache[filePath] = sourceText;
+            Solution updatedSolution = _workspace.CurrentSolution.WithDocumentText(existingId, sourceText);
             _workspace.TryApplyChanges(updatedSolution);
             return existingId;
         }
 
-        var documentId = DocumentId.CreateNewId(_projectId, filePath);
-        var fileName = Path.GetFileName(filePath);
+        // MSBuildWorkspace persists document additions to the project file. A document
+        // whose tracking entry was lost must never be added a second time, and a new
+        // source file must be picked up by reloading the project instead.
+        if (_workspace is MSBuildWorkspace)
+        {
+            Document? projectDocument = _workspace.CurrentSolution.Projects
+                .SelectMany(project => project.Documents)
+                .FirstOrDefault(document => string.Equals(document.FilePath, filePath, StringComparison.OrdinalIgnoreCase));
+            if (projectDocument is null)
+            {
+                return null;
+            }
 
-        var documentInfo = DocumentInfo.Create(
+            _documentIds[filePath] = projectDocument.Id;
+            _sourceTextCache[filePath] = sourceText;
+            Solution updatedSolution = _workspace.CurrentSolution.WithDocumentText(projectDocument.Id, sourceText);
+            _workspace.TryApplyChanges(updatedSolution);
+            return projectDocument.Id;
+        }
+
+        _sourceTextCache[filePath] = sourceText;
+        DocumentId documentId = DocumentId.CreateNewId(_projectId, filePath);
+        string fileName = Path.GetFileName(filePath);
+
+        DocumentInfo documentInfo = DocumentInfo.Create(
             documentId,
             fileName,
             loader: TextLoader.From(TextAndVersion.Create(sourceText, VersionStamp.Create())),
@@ -197,30 +220,30 @@ internal sealed class RoslynWorkspaceService : IDisposable
     }
 
     /// <summary>
-    /// Removes a document from the workspace tracking.
-    /// For <c>MSBuildWorkspace</c>, the document may still exist in the loaded
-    /// solution because SDK-style projects use implicit glob includes that
-    /// cannot be modified via <see cref="Workspace.TryApplyChanges"/>.
+    /// Removes an adhoc document from the workspace. Loaded project documents
+    /// remain tracked when their editor tabs close.
     /// </summary>
     public async Task CloseDocumentAsync(string filePath, CancellationToken cancellationToken = default)
     {
-        if (!_documentIds.TryRemove(filePath, out var documentId))
-        {
-            return;
-        }
-
-        _sourceTextCache.TryRemove(filePath, out _);
-
         await _workspaceLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            // Project documents belong to the loaded MSBuild solution, regardless of
+            // whether their editor tabs are open. Removing one can change the csproj
+            // or fail for an implicit SDK Compile item while losing our tracking entry.
+            if (_workspace is MSBuildWorkspace)
+            {
+                _sourceTextCache.TryRemove(filePath, out _);
+                return;
+            }
+
+            if (!_documentIds.TryRemove(filePath, out DocumentId? documentId))
+            {
+                return;
+            }
+
+            _sourceTextCache.TryRemove(filePath, out _);
             _workspace.TryApplyChanges(_workspace.CurrentSolution.RemoveDocument(documentId));
-        }
-        catch (AggregateException)
-        {
-            // MSBuildWorkspace throws when removing documents from SDK-style
-            // projects whose items originate in imported SDK targets.
-            // The document is already removed from _documentIds tracking.
         }
         finally
         {
@@ -439,6 +462,37 @@ internal sealed class RoslynWorkspaceService : IDisposable
     /// Returns true if the workspace has any loaded MSBuild projects (beyond the default adhoc project).
     /// </summary>
     public bool HasLoadedProjects => !_projectIds.IsEmpty;
+
+    public bool HasMSBuildWorkspace => _workspace is MSBuildWorkspace;
+
+    public bool IsInsideLoadedProjectDirectory(string filePath)
+    {
+        ArgumentNullException.ThrowIfNull(filePath);
+
+        foreach (Project project in _workspace.CurrentSolution.Projects)
+        {
+            if (string.IsNullOrEmpty(project.FilePath))
+            {
+                continue;
+            }
+
+            string? projectDirectory = Path.GetDirectoryName(project.FilePath);
+            if (projectDirectory is null)
+            {
+                continue;
+            }
+
+            string relativePath = Path.GetRelativePath(projectDirectory, filePath);
+            if (relativePath != ".."
+                && !relativePath.StartsWith($"..{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
+                && !Path.IsPathRooted(relativePath))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     /// <summary>
     /// Removes all projects and documents from the workspace and re-creates the default project.
