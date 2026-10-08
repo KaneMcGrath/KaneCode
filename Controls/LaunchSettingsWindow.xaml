@@ -32,6 +32,8 @@
                 <TextBlock Grid.Row="5" Text="Launch URL:" VerticalAlignment="Center" Margin="0,0,8,8"/><TextBox x:Name="LaunchUrlBox" Grid.Row="5" Grid.Column="1" Margin="0,0,0,8" TextChanged="EditorChanged"/>
                 <StackPanel Grid.Row="6" Grid.ColumnSpan="2">
                     <CheckBox x:Name="LaunchBrowserBox" Content="Launch browser" Margin="0,2,0,10" Checked="EditorChanged" Unchecked="EditorChanged"/>
+                    <CheckBox x:Name="AllowNonRunnableProjectBox" Content="Allow launch from a non-runnable project" Margin="0,0,0,4" Checked="EditorChanged" Unchecked="EditorChanged"/>
+                    <TextBlock Text="Build the project, then use the executable path and/or launch URL above." TextWrapping="Wrap" Margin="22,0,0,10"/>
                     <TextBlock Text="Environment variables (one KEY=VALUE per line):" Margin="0,0,0,4"/>
                     <TextBox x:Name="EnvironmentBox" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" MinHeight="100" TextChanged="EditorChanged"/>
                 </StackPanel>

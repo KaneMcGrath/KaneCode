@@ -37,6 +37,7 @@ public partial class LaunchSettingsWindow : Window
         ExecutableBox.Text = Current.ExecutablePath;
         LaunchUrlBox.Text = Current.LaunchUrl;
         LaunchBrowserBox.IsChecked = Current.LaunchBrowser;
+        AllowNonRunnableProjectBox.IsChecked = Current.AllowNonRunnableProject;
         EnvironmentBox.Text = string.Join(Environment.NewLine, Current.EnvironmentVariables.Select(p => $"{p.Key}={p.Value}"));
         _loading = false;
     }
@@ -54,6 +55,7 @@ public partial class LaunchSettingsWindow : Window
         Current.ExecutablePath = ExecutableBox.Text;
         Current.LaunchUrl = LaunchUrlBox.Text;
         Current.LaunchBrowser = LaunchBrowserBox.IsChecked == true;
+        Current.AllowNonRunnableProject = AllowNonRunnableProjectBox.IsChecked == true;
         Current.EnvironmentVariables.Clear();
         foreach (string line in EnvironmentBox.Text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
         {

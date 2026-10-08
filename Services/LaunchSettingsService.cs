@@ -12,6 +12,7 @@ internal sealed class LaunchProfile
     public string WorkingDirectory { get; set; } = string.Empty;
     public string ExecutablePath { get; set; } = string.Empty;
     public bool LaunchBrowser { get; set; }
+    public bool AllowNonRunnableProject { get; set; }
     public string LaunchUrl { get; set; } = string.Empty;
     public string ApplicationUrl { get; set; } = string.Empty;
     public Dictionary<string, string> EnvironmentVariables { get; } = new(StringComparer.OrdinalIgnoreCase);
@@ -63,6 +64,7 @@ internal static class LaunchSettingsService
                     WorkingDirectory = GetString(json, "workingDirectory"),
                     ExecutablePath = GetString(json, "executablePath"),
                     LaunchBrowser = GetBool(json, "launchBrowser"),
+                    AllowNonRunnableProject = GetBool(json, "kaneCodeAllowNonRunnableProject"),
                     LaunchUrl = GetString(json, "launchUrl"),
                     ApplicationUrl = GetString(json, "applicationUrl")
                 };
@@ -121,6 +123,7 @@ internal static class LaunchSettingsService
             SetOrRemove(json, "executablePath", profile.ExecutablePath);
             SetOrRemove(json, "launchUrl", profile.LaunchUrl);
             if (profile.LaunchBrowser) json["launchBrowser"] = true; else json.Remove("launchBrowser");
+            if (profile.AllowNonRunnableProject) json["kaneCodeAllowNonRunnableProject"] = true; else json.Remove("kaneCodeAllowNonRunnableProject");
 
             if (profile.EnvironmentVariables.Count > 0)
             {

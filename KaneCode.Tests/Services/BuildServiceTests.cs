@@ -18,6 +18,32 @@ public class BuildServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task NonRunnableProjectCanBuildAndLaunchConfiguredExecutable()
+    {
+        string projectPath = Path.Combine(_tempDirectory, "Library.csproj");
+        File.WriteAllText(projectPath, """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup>
+            </Project>
+            """);
+        File.WriteAllText(Path.Combine(_tempDirectory, "Library.cs"), "public class Library { }");
+        LaunchProfile profile = new()
+        {
+            ExecutablePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "dotnet", "dotnet.exe"),
+            CommandLineArgs = "--version"
+        };
+        using BuildService buildService = new();
+        List<string> output = [];
+        buildService.OutputReceived += output.Add;
+
+        int result = await buildService.RunNonRunnableProjectAsync(projectPath, profile, "Debug");
+
+        Assert.Equal(0, result);
+        Assert.Contains(output, line => line.Contains("Build succeeded", StringComparison.Ordinal));
+        Assert.Contains(output, line => System.Text.RegularExpressions.Regex.IsMatch(line.Trim(), @"^\d+\.\d+\.\d+$"));
+    }
+
+    [Fact]
     public void RunOutputDirectoryDefaultsToConfigurationAndTargetFrameworkOutputFolder()
     {
         string projectPath = Path.Combine(_tempDirectory, "Sample.csproj");

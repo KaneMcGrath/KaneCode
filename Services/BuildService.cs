@@ -6,7 +6,7 @@ using System.Xml.Linq;
 namespace KaneCode.Services;
 
 /// <summary>
-/// Shells out to <c>dotnet build</c> / <c>dotnet run</c> and streams output line-by-line.
+/// Runs build and launch processes and streams output line-by-line.
 /// </summary>
 internal sealed class BuildService : IDisposable
 {
@@ -163,6 +163,84 @@ internal sealed class BuildService : IDisposable
         return await RunDotnetAsync(args.ToString(), directory, cancellationToken, environmentVariables, onOutput).ConfigureAwait(false);
     }
 
+    /// <summary>Builds a project that cannot run itself, then starts its configured executable or browser URL.</summary>
+    public async Task<int> RunNonRunnableProjectAsync(
+        string projectPath,
+        LaunchProfile profile,
+        string configuration,
+        CancellationToken cancellationToken = default)
+    {
+        string projectDirectory = GetWorkingDirectory(projectPath);
+        string executable = Environment.ExpandEnvironmentVariables(profile.ExecutablePath);
+        string? executablePath = string.IsNullOrWhiteSpace(executable)
+            ? null
+            : Path.GetFullPath(executable, projectDirectory);
+        string? browserUrl = profile.LaunchBrowser
+            ? (string.IsNullOrWhiteSpace(profile.LaunchUrl) ? profile.ApplicationUrl : profile.LaunchUrl)
+            : null;
+        if (executablePath is null && string.IsNullOrWhiteSpace(browserUrl))
+            throw new InvalidOperationException("Set an executable path or enable Launch browser with a launch URL for this profile.");
+        if (profile.LaunchBrowser)
+        {
+            if (!Uri.TryCreate(browserUrl, UriKind.Absolute, out Uri? uri)
+                && (!Uri.TryCreate(profile.ApplicationUrl, UriKind.Absolute, out Uri? baseUri)
+                    || !Uri.TryCreate(baseUri, browserUrl, out uri)))
+                throw new InvalidOperationException("Enter an http or https launch URL, or set an application URL for a relative launch URL.");
+            if (uri is null || uri.Scheme is not ("http" or "https"))
+                throw new InvalidOperationException("The launch URL must use http or https.");
+            browserUrl = uri.AbsoluteUri;
+        }
+
+        string buildArguments = $"build \"{projectPath}\" --configuration {configuration}";
+        int buildExitCode = await RunDotnetAsync(buildArguments, projectDirectory, cancellationToken,
+            onOutput: null, reportExit: false).ConfigureAwait(false);
+        if (buildExitCode != 0)
+        {
+            ProcessExited?.Invoke(buildExitCode);
+            return buildExitCode;
+        }
+
+        if (executablePath is not null && !File.Exists(executablePath))
+            throw new FileNotFoundException("The configured executable does not exist.", executablePath);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (executablePath is null)
+        {
+            if (browserUrl is not null) OpenBrowser(browserUrl);
+            ProcessExited?.Invoke(0);
+            return 0;
+        }
+
+        string workingDirectory = string.IsNullOrWhiteSpace(profile.WorkingDirectory)
+            ? Path.GetDirectoryName(executablePath)!
+            : Path.GetFullPath(Environment.ExpandEnvironmentVariables(profile.WorkingDirectory), projectDirectory);
+        ProcessStartInfo startInfo = new(executablePath)
+        {
+            Arguments = profile.CommandLineArgs,
+            WorkingDirectory = workingDirectory,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true
+        };
+        foreach (KeyValuePair<string, string> variable in profile.EnvironmentVariables)
+            startInfo.Environment[variable.Key] = Environment.ExpandEnvironmentVariables(variable.Value);
+        if (!string.IsNullOrWhiteSpace(profile.ApplicationUrl) && !startInfo.Environment.ContainsKey("ASPNETCORE_URLS"))
+            startInfo.Environment["ASPNETCORE_URLS"] = profile.ApplicationUrl;
+        OutputReceived?.Invoke($"> \"{executablePath}\" {profile.CommandLineArgs}".TrimEnd());
+        Action? onStarted = browserUrl is null ? null : () =>
+        {
+            try { OpenBrowser(browserUrl); }
+            catch (Exception exception) { OutputReceived?.Invoke($"Could not launch browser: {exception.Message}"); }
+        };
+        return await RunProcessAsync(startInfo, cancellationToken, onStarted: onStarted).ConfigureAwait(false);
+    }
+
+    private void OpenBrowser(string url)
+    {
+        Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+        OutputReceived?.Invoke($"Opened browser: {url}");
+    }
+
     /// <summary>
     /// Runs <c>dotnet test</c> with the specified options.
     /// </summary>
@@ -247,16 +325,9 @@ internal sealed class BuildService : IDisposable
         string workingDirectory,
         CancellationToken cancellationToken,
         IReadOnlyDictionary<string, string>? environmentVariables = null,
-        Action<string>? onOutput = null)
+        Action<string>? onOutput = null,
+        bool reportExit = true)
     {
-        Cancel();
-
-        var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        lock (_lock)
-        {
-            _cts = cts;
-        }
-
         var startInfo = new ProcessStartInfo
         {
             FileName = "dotnet",
@@ -281,6 +352,20 @@ internal sealed class BuildService : IDisposable
             {
                 startInfo.Environment[variable.Key] = variable.Value;
             }
+        }
+
+        return await RunProcessAsync(startInfo, cancellationToken, onOutput, reportExit).ConfigureAwait(false);
+    }
+
+    private async Task<int> RunProcessAsync(ProcessStartInfo startInfo, CancellationToken cancellationToken,
+        Action<string>? onOutput = null, bool reportExit = true, Action? onStarted = null)
+    {
+        Cancel();
+
+        CancellationTokenSource cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        lock (_lock)
+        {
+            _cts = cts;
         }
 
         var process = new Process { StartInfo = startInfo, EnableRaisingEvents = true };
@@ -311,13 +396,14 @@ internal sealed class BuildService : IDisposable
         try
         {
             process.Start();
+            onStarted?.Invoke();
             process.BeginOutputReadLine();
             process.BeginErrorReadLine();
 
             await process.WaitForExitAsync(cts.Token).ConfigureAwait(false);
 
             int exitCode = process.ExitCode;
-            ProcessExited?.Invoke(exitCode);
+            if (reportExit) ProcessExited?.Invoke(exitCode);
             return exitCode;
         }
         catch (OperationCanceledException)
@@ -339,7 +425,7 @@ internal sealed class BuildService : IDisposable
 
             OutputReceived?.Invoke("Build/Run cancelled.");
             onOutput?.Invoke("Build/Run cancelled.");
-            ProcessExited?.Invoke(-1);
+            if (reportExit) ProcessExited?.Invoke(-1);
             return -1;
         }
         finally

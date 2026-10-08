@@ -5503,6 +5503,25 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable
             ? $"Running ({_selectedConfiguration})..."
             : $"Running {profile.Name} ({_selectedConfiguration})...";
         var outputEvent = BeginBuildOutputEvent();
+        if (profile?.AllowNonRunnableProject == true)
+        {
+            outputEvent.AppendLine($"> dotnet build \"{runnableProjectPath}\" --configuration {_selectedConfiguration}");
+            outputEvent.AppendLine(string.Empty);
+            try
+            {
+                await _buildService.RunNonRunnableProjectAsync(runnableProjectPath, profile, _selectedConfiguration).ConfigureAwait(false);
+            }
+            catch (Exception exception)
+            {
+                _ = Application.Current.Dispatcher.BeginInvoke(() =>
+                {
+                    AppendBuildOutputLine(exception.Message);
+                    BuildSummary = "Run failed";
+                    EndBuildOperation(BuildOperation.Run);
+                });
+            }
+            return;
+        }
         outputEvent.AppendLine($"> dotnet run --project \"{runnableProjectPath}\" --configuration {_selectedConfiguration}"
             + (string.IsNullOrWhiteSpace(profileArguments) ? string.Empty : $" -- {profileArguments}"));
         outputEvent.AppendLine(string.Empty);
