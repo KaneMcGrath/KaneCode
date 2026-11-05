@@ -124,6 +124,8 @@ internal static class AiSettingsManager
                     IsActive = dto.IsActive,
                     ContextLength = dto.ContextLength,
                     MaxOutputTokens = dto.MaxOutputTokens,
+                    ReasoningLevelsOverride = dto.ReasoningLevelsOverride ?? string.Empty,
+                    ReasoningEffort = dto.ReasoningEffort,
                     Temperature = dto.Temperature,
                     TopP = dto.TopP,
                     TopK = dto.TopK,
@@ -208,6 +210,8 @@ internal static class AiSettingsManager
                 IsActive = s.IsActive,
                 ContextLength = s.ContextLength,
                 MaxOutputTokens = s.MaxOutputTokens,
+                ReasoningLevelsOverride = s.ReasoningLevelsOverride,
+                ReasoningEffort = s.ReasoningEffort,
                 Temperature = s.Temperature,
                 TopP = s.TopP,
                 TopK = s.TopK,
@@ -389,6 +393,8 @@ internal static class AiSettingsManager
         public bool IsActive { get; set; }
         public int? ContextLength { get; set; }
         public int? MaxOutputTokens { get; set; }
+        public string? ReasoningLevelsOverride { get; set; }
+        public string? ReasoningEffort { get; set; }
         public double? Temperature { get; set; }
         public double? TopP { get; set; }
         public int? TopK { get; set; }

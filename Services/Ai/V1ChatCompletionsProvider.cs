@@ -69,6 +69,8 @@ internal sealed class V1ChatCompletionsProvider : IAiProvider, IDisposable
 
             string responseBody = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
             _availableModels = ParseAvailableModelsResponse(responseBody, _settings.SelectedModel);
+            ReasoningLevels.ReadModels(_settings, responseBody);
+            await ReasoningLevels.DiscoverLlamaAsync(_httpClient, _settings, _availableModels, cancellationToken).ConfigureAwait(false);
         }
         catch (HttpRequestException)
         {
@@ -239,6 +241,14 @@ internal sealed class V1ChatCompletionsProvider : IAiProvider, IDisposable
         {
             writer.WriteStartObject();
             writer.WriteString("model", model);
+            if (settings.ReasoningEffort is string effort && ReasoningLevels.Resolve(settings, model).Contains(effort))
+                if (ReasoningLevels.IsOpenRouter(settings.Endpoint))
+                {
+                    writer.WriteStartObject("reasoning");
+                    writer.WriteString("effort", effort);
+                    writer.WriteEndObject();
+                }
+                else writer.WriteString("reasoning_effort", effort);
 
             writer.WritePropertyName("messages");
             serializedMessages.WriteTo(writer);

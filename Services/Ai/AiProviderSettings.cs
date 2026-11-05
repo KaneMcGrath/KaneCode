@@ -6,6 +6,12 @@ namespace KaneCode.Services.Ai;
 /// </summary>
 internal sealed class AiProviderSettings
 {
+    public string ReasoningLevelsOverride { get; set; } = string.Empty;
+    [System.Text.Json.Serialization.JsonIgnore]
+    public Dictionary<string, string[]> DiscoveredReasoningLevels { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public string? ReasoningEffort { get; set; }
+
     public const int DefaultContextLength = 12000;
     public const int DefaultMaxOutputTokens = 8192;
     public const double DefaultTemperature = 0.6;

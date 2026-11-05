@@ -475,7 +475,10 @@
                 Padding="4,3"
                 BorderThickness="0,1,0,0"
                 BorderBrush="{DynamicResource AiChatBorder}">
-            <StackPanel Orientation="Horizontal">
+            <DockPanel LastChildFill="False">
+                <Button x:Name="ReasoningButton" DockPanel.Dock="Right" Content="Reasoning: unavailable" IsEnabled="False"
+                        Click="ReasoningButton_Click" Padding="6,2" FontSize="11" Background="Transparent"
+                        Foreground="{DynamicResource AiChatForeground}" BorderThickness="0" Cursor="Hand" />
                 <Button x:Name="AddReferenceButton"
                         Content="&#x1F4CE; Add"
                         Click="AddReferenceButton_Click"
@@ -498,7 +501,7 @@
                         Cursor="Hand"
                         VerticalAlignment="Center"
                         ToolTip="Paste an image from the clipboard as vision context for the next message." />
-            </StackPanel>
+            </DockPanel>
         </Border>
 
         <!-- Input area -->

@@ -348,6 +348,8 @@ internal sealed class AiProviderEntryViewModel : ObservableObject
         _endpoint = settings.Endpoint;
         _apiKey = settings.ApiKey;
         _selectedModel = settings.SelectedModel;
+        ReasoningLevelsOverride = settings.ReasoningLevelsOverride;
+        _reasoningEffort = settings.ReasoningEffort;
         IsActive = settings.IsActive;
         _contextLength = FormatNullableInt(settings.ContextLength, AiProviderSettings.DefaultContextLength);
         _maxOutputTokens = FormatNullableInt(settings.MaxOutputTokens, AiProviderSettings.DefaultMaxOutputTokens);
@@ -545,6 +547,14 @@ internal sealed class AiProviderEntryViewModel : ObservableObject
     /// <summary>
     /// Converts this view model back to a settings model for persistence.
     /// </summary>
+    private readonly string? _reasoningEffort;
+    private string _reasoningLevelsOverride = string.Empty;
+    public string ReasoningLevelsOverride
+    {
+        get => _reasoningLevelsOverride;
+        set => SetProperty(ref _reasoningLevelsOverride, value);
+    }
+
     public AiProviderSettings ToSettings() => new()
     {
         ProviderId = AiSettingsViewModel.DisplayToProviderId(ProviderId),
@@ -552,6 +562,8 @@ internal sealed class AiProviderEntryViewModel : ObservableObject
         Endpoint = Endpoint,
         ApiKey = ApiKey,
         SelectedModel = SelectedModel,
+        ReasoningLevelsOverride = ReasoningLevelsOverride,
+        ReasoningEffort = _reasoningEffort,
         IsActive = IsActive,
         ContextLength = ParseNullableInt(ContextLength),
         MaxOutputTokens = IsMaxOutputTokensVisible ? ParseNullableInt(MaxOutputTokens) : null,

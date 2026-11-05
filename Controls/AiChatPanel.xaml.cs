@@ -4530,8 +4530,44 @@ public partial class AiChatPanel : UserControl
     /// has models available, only the model name is displayed.  Otherwise the provider
     /// name is shown (e.g. when no models have been discovered yet).
     /// </summary>
+    private void ReasoningButton_Click(object sender, RoutedEventArgs e)
+    {
+        AiProviderSettings? settings = _provider is null ? null : _providerRegistry?.GetSettings(_provider);
+        if (settings is null) return;
+        ContextMenu menu = new ContextMenu { PlacementTarget = ReasoningButton };
+        foreach (string level in new[] { "default" }.Concat(ReasoningLevels.Resolve(_provider is null ? null : _providerRegistry?.GetSettings(_provider), _model)))
+        {
+            MenuItem item = new MenuItem { Header = level, IsCheckable = true, IsChecked = (settings.ReasoningEffort ?? "default") == level };
+            item.Click += (_, _) =>
+            {
+                foreach (MenuItem option in menu.Items.OfType<MenuItem>())
+                {
+                    option.IsChecked = ReferenceEquals(option, item);
+                }
+                settings.ReasoningEffort = level == "default" ? null : level;
+                AiSettingsManager.Save(_providerRegistry!.Providers.Select(p => _providerRegistry.GetSettings(p)).OfType<AiProviderSettings>().ToList(), raiseEvent: false);
+                UpdateModelPickerButtonText();
+            };
+            menu.Items.Add(item);
+        }
+        menu.IsOpen = true;
+    }
+
     private void UpdateModelPickerButtonText()
     {
+        if (ReasoningButton is not null)
+        {
+            bool supportsReasoning = (_provider is V1ChatCompletionsProvider or V1CompletionsProvider) && ReasoningLevels.Resolve(_provider is null ? null : _providerRegistry?.GetSettings(_provider), _model).Length > 0;
+            ReasoningButton.IsEnabled = supportsReasoning;
+            ReasoningButton.Opacity = supportsReasoning ? 1.0 : 0.45;
+            ReasoningButton.ToolTip = supportsReasoning
+                ? "Choose the reasoning level for this model."
+                : "Reasoning levels are unavailable for this model or provider.";
+            string? effort = _provider is null ? null : _providerRegistry?.GetSettings(_provider)?.ReasoningEffort;
+            ReasoningButton.Content = supportsReasoning
+                ? $"Reasoning: {effort ?? "default"} \u25BE"
+                : "Reasoning: unavailable";
+        }
         if (_provider is null)
         {
             ModelPickerButton.Content = "No provider";

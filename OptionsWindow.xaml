@@ -220,6 +220,12 @@
                                 <PasswordBox x:Name="ApiKeyBox" Width="300" HorizontalAlignment="Left" Margin="0,0,0,10"
                                              PasswordChanged="ApiKeyBox_PasswordChanged" />
 
+                                <TextBlock Text="Reasoning Levels (override)" FontSize="12" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource WindowForeground}" Margin="0,0,0,4" />
+                                <TextBox Text="{Binding ReasoningLevelsOverride, UpdateSourceTrigger=PropertyChanged}"
+                                         Width="300" HorizontalAlignment="Left" Margin="0,0,0,10"
+                                         ToolTip="Comma-separated levels, e.g. low, medium, xhigh. Overrides discovery for this provider. Leave blank for automatic detection." />
+
                                 <TextBlock Text="Context Length" FontSize="12" FontWeight="SemiBold"
                                            Foreground="{DynamicResource WindowForeground}" Margin="0,0,0,4"
                                            ToolTip="Internal metric used by KaneCode for local context trimming. This value is not sent to the model." />
