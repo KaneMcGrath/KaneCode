@@ -16,17 +16,17 @@ internal sealed class ReadFileTool : IAgentTool
     /// <summary>Maximum number of lines returned when no explicit line range is requested.</summary>
     private const int MaxLines = 2000;
 
+    // Keep one required path field: some tool chat templates cannot render a
+    // top-level anyOf and show the model an empty argument schema instead.
+    // ExecuteAsync still accepts legacy filePath arguments from saved calls.
     private static readonly JsonElement Schema = JsonDocument.Parse("""
         {
             "type": "object",
             "properties": {
-                "filePath": {
-                    "type": "string",
-                    "description": "The path to the file to read. Can be absolute or relative to the loaded project root, or inside an attached external context folder for the current request."
-                },
                 "filePaths": {
                     "type": "array",
-                    "description": "Multiple file paths to read in a single call. Each path can be absolute or relative to the loaded project root, or inside an attached external context folder for the current request.",
+                    "description": "One or more file paths to read. Use a one-element array for a single file. Each path can be absolute or relative to the loaded project root, or inside an attached external context folder for the current request.",
+                    "minItems": 1,
                     "items": {
                         "type": "string"
                     }
@@ -40,10 +40,7 @@ internal sealed class ReadFileTool : IAgentTool
                     "description": "Optional 1-based ending line number (inclusive). When specified, returns content up to this line. Must be greater than or equal to startLine if both are provided."
                 }
             },
-            "anyOf": [
-                { "required": ["filePath"] },
-                { "required": ["filePaths"] }
-            ]
+            "required": ["filePaths"]
         }
         """).RootElement.Clone();
 
