@@ -1,4 +1,4 @@
-<UserControl x:Class="KaneCode.Controls.AiChatPanel"
+﻿<UserControl x:Class="KaneCode.Controls.AiChatPanel"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:primitives="clr-namespace:System.Windows.Controls.Primitives;assembly=PresentationFramework"
@@ -109,24 +109,6 @@
                             Cursor="Hand"
                             ToolTip="Clear the current conversation" />
                 </Grid>
-                <ComboBox x:Name="AgentSessionSelector" Visibility="Collapsed" Grid.Row="0" Grid.Column="1" />
-                <Button x:Name="AgentOrchestratorButton"
-                        Grid.Row="0"
-                        Grid.Column="1"
-                        Height="28"
-                        Content="Agents"
-                        Click="AgentOrchestratorButton_Click"
-                        Padding="6,2"
-                        Margin="0"
-                        HorizontalAlignment="Right"
-                        VerticalAlignment="Center"
-                        FontSize="11"
-                        Foreground="{DynamicResource AiChatForeground}"
-                        Background="{DynamicResource AiChatInputBackground}"
-                        BorderBrush="{DynamicResource AiChatBorder}"
-                        BorderThickness="1"
-                        Cursor="Hand"
-                        ToolTip="Show the Agent Orchestrator" />
                 <Grid Grid.Row="1"
                       Grid.ColumnSpan="2"
                       Margin="0,6,0,0">
@@ -432,17 +414,17 @@
                                           Header="Copy provider"
                                           Click="CopyProviderMenuItem_Click"
                                           FontSize="11"
-                                          ToolTip="Copy the provider label from AI settings — a valid value for the spawn_agent 'provider' parameter." />
+                                          ToolTip="Copy the provider label from AI settings" />
                                 <MenuItem x:Name="ModelPickerCopyModelMenuItem"
                                           Header="Copy model"
                                           Click="CopyModelMenuItem_Click"
                                           FontSize="11"
-                                          ToolTip="Copy the model name — a valid value for the spawn_agent 'model' parameter." />
+                                          ToolTip="Copy the model name" />
                                 <MenuItem x:Name="ModelPickerCopyModelAndProviderMenuItem"
                                           Header="Copy model and provider"
                                           Click="CopyModelAndProviderMenuItem_Click"
                                           FontSize="11"
-                                          ToolTip="Copy as 'providerLabel/model' — accepted by the spawn_agent 'model' parameter (e.g. My OpenAI Key/gpt-4o)." />
+                                          ToolTip="Copy as providerLabel/model" />
                             </ContextMenu>
                         </primitives:ToggleButton.ContextMenu>
                     </primitives:ToggleButton>
@@ -698,7 +680,7 @@
                                           Header="Copy provider"
                                           Click="CopyProviderMenuItem_Click"
                                           FontSize="11"
-                                          ToolTip="Copy the provider label from AI settings — a valid value for the spawn_agent 'provider' parameter." />
+                                          ToolTip="Copy the provider label from AI settings" />
                             </ContextMenu>
                         </ListBox.ContextMenu>
                         <ListBox.Resources>
@@ -735,12 +717,12 @@
                                           Header="Copy model"
                                           Click="CopyModelMenuItem_Click"
                                           FontSize="11"
-                                          ToolTip="Copy the model name — a valid value for the spawn_agent 'model' parameter." />
+                                          ToolTip="Copy the model name" />
                                 <MenuItem x:Name="ModelAndProviderCopyMenuItem"
                                           Header="Copy model and provider"
                                           Click="CopyModelAndProviderMenuItem_Click"
                                           FontSize="11"
-                                          ToolTip="Copy as 'providerLabel/model' — accepted by the spawn_agent 'model' parameter (e.g. My OpenAI Key/gpt-4o)." />
+                                          ToolTip="Copy as providerLabel/model" />
                             </ContextMenu>
                         </ListBox.ContextMenu>
                         <ListBox.Resources>

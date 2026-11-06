@@ -1,11 +1,10 @@
-using KaneCode.Controls;
+﻿using KaneCode.Controls;
 using KaneCode.Infrastructure;
 using KaneCode.Models;
 using KaneCode.Services;
 using KaneCode.Services.Ai;
 using KaneCode.Services.Ai.Modes;
 using KaneCode.Services.Ai.Tools;
-using KaneCode.Services.Tickets;
 using KaneCode.Theming;
 using KaneCode.ViewModels;
 using LibGit2Sharp;
@@ -46,8 +45,6 @@ public partial class MainWindow : Window
     private readonly AiProviderRegistry _aiProviderRegistry = new();
     private readonly AgentToolRegistry _agentToolRegistry = new();
     private readonly AiChatModeRegistry _aiChatModeRegistry = new();
-    private readonly Services.Ai.Agents.AgentOrchestrator _agentOrchestrator;
-    private readonly TicketSystem _ticketSystem;
     private readonly AiDebugLogService _aiDebugLogService = new();
     private readonly ExternalContextDirectoryRegistry _externalContextDirectoryRegistry = new();
     private readonly PresentationService _presentationService = new();
@@ -67,24 +64,6 @@ public partial class MainWindow : Window
         InitializeComponent();
         DataContext = _viewModel;
         _viewModel.GitService.CredentialsProvider = RequestGitCredentials;
-
-        // Initialize the multi-agent orchestrator (before modes/tools so spawn_agent can be registered)
-        _agentOrchestrator = new Services.Ai.Agents.AgentOrchestrator(
-            _agentToolRegistry, _aiProviderRegistry, _aiChatModeRegistry);
-
-        // Initialize the ticket system. It reuses the active provider/model/mode and
-        // the orchestrator to dispatch autonomous agents for tickets under .kanecode/tickets.
-        _ticketSystem = new TicketSystem(
-            new TicketFileStore(GetAgentProjectRoot),
-            _agentToolRegistry,
-            _aiProviderRegistry,
-            _aiChatModeRegistry,
-            _agentOrchestrator,
-            GetAgentProjectRoot,
-            () => _viewModel.GitService.RepositoryWorkingDirectory,
-            () => _aiProviderRegistry.ActiveProvider,
-            () => AiChatPanel.CurrentModel,
-            () => AiChatPanel.ActiveMode);
 
         // Fix maximize covering the taskbar when using custom WindowChrome
         WindowMaximizeHelper.Attach(this);
@@ -333,17 +312,7 @@ public partial class MainWindow : Window
         GitChangesPanel.AcceptIncomingConflictRequested -= GitChangesPanel_AcceptIncomingConflictRequested;
         GitChangesPanel.AcceptBothConflictRequested -= GitChangesPanel_AcceptBothConflictRequested;
         GitChangesPanel.AddModelRequested -= GitChangesPanel_AddModelRequested;
-        AiChatPanel.AgentOrchestratorRequested -= AiChatPanel_AgentOrchestratorRequested;
-        AgentOrchestratorPanel.AgentSelected -= AgentOrchestratorPanel_AgentSelected;
-        TicketPanel.TicketActivated -= TicketPanel_TicketActivated;
-        TicketPanel.NewTicketRequested -= TicketPanel_NewTicketRequested;
-        TicketPanel.TicketOpenRequested -= TicketPanel_TicketOpenRequested;
-        TicketPanel.TicketWorktreeMerged -= TicketPanel_TicketWorktreeMerged;
-        TicketPanel.StopWatching();
         PowerShellPanel.Dispose();
-        _ticketSystem.StopAll();
-        _ticketSystem.Dispose();
-        _agentOrchestrator.Dispose();
         CloseQuickInfoPopup();
         _viewModel.Dispose();
         _templateEngine.Dispose();
@@ -404,13 +373,6 @@ public partial class MainWindow : Window
 
         if (e.PropertyName == nameof(MainViewModel.ProjectItems))
         {
-            // The tickets folder is resolved from the loaded project, so the panel is
-            // rescanned whenever the project tree is replaced (project, solution, or
-            // folder load). Without this, tickets stay hidden until the user presses
-            // Initialize, because the only scan happened at startup with no workspace
-            // loaded. ProjectItems is assigned after the complete workspace path has
-            // been established, including for folder-only loads.
-            TicketPanel.Refresh();
         }
 
         if (e.PropertyName == nameof(MainViewModel.EditorFontSize))
@@ -469,16 +431,9 @@ public partial class MainWindow : Window
         EditorFontSizeBox.Text = _viewModel.EditorFontSize.ToString("0.##", CultureInfo.CurrentCulture);
     }
 
-    private void AiChatPanel_AgentOrchestratorRequested()
-    {
-        ShowLayoutAnchorable(AgentOrchestratorAnchorable);
-    }
 
-    private void AgentOrchestratorPanel_AgentSelected(Services.Ai.Agents.IAgent agent)
-    {
-        AiChatPanel.SelectAgentFromOrchestrator(agent);
-        ShowLayoutAnchorable(AiChatAnchorable);
-    }
+
+
 
     private void ViewMenuPanel_Click(object? sender, RoutedEventArgs e)
     {
@@ -680,174 +635,10 @@ public partial class MainWindow : Window
         AiChatPanel.SetConversationProjectKeyProvider(() => _viewModel.LoadedWorkspacePath);
         AiChatPanel.SetToolRegistry(_agentToolRegistry);
         AiChatPanel.SetModeRegistry(_aiChatModeRegistry);
-        AiChatPanel.SetOrchestrator(_agentOrchestrator);
-        AgentOrchestratorPanel.SetOrchestrator(_agentOrchestrator);
-        AiChatPanel.AgentOrchestratorRequested -= AiChatPanel_AgentOrchestratorRequested;
-        AiChatPanel.AgentOrchestratorRequested += AiChatPanel_AgentOrchestratorRequested;
-        AgentOrchestratorPanel.AgentSelected -= AgentOrchestratorPanel_AgentSelected;
-        AgentOrchestratorPanel.AgentSelected += AgentOrchestratorPanel_AgentSelected;
         AiChatPanel.SetExternalContextDirectoryRegistry(_externalContextDirectoryRegistry);
         AiDebugPanel.ToolFailures = _aiDebugLogService.ToolFailures;
         AiDebugPanel.SetDebugLogService(_aiDebugLogService);
-
-        // Wire the Tickets panel to the ticket system.
-        TicketPanel.SetTicketSystem(_ticketSystem);
-        UpdateTicketPanelHeaderInfo();
-        TicketPanel.TicketActivated -= TicketPanel_TicketActivated;
-        TicketPanel.TicketActivated += TicketPanel_TicketActivated;
-        TicketPanel.NewTicketRequested -= TicketPanel_NewTicketRequested;
-        TicketPanel.NewTicketRequested += TicketPanel_NewTicketRequested;
-        TicketPanel.TicketOpenRequested -= TicketPanel_TicketOpenRequested;
-        TicketPanel.TicketOpenRequested += TicketPanel_TicketOpenRequested;
-        TicketPanel.TicketWorktreeMerged -= TicketPanel_TicketWorktreeMerged;
-        TicketPanel.TicketWorktreeMerged += TicketPanel_TicketWorktreeMerged;
-
-        // Create the root agent eagerly so the main AI chat session is always
-        // backed by the orchestrator. This ensures tool execution (file-locking,
-        // spawn_agent interception) is consistent between the main chat and
-        // sub-agents.
-        EnsureRootAgent();
     }
-
-    /// <summary>Updates the provider/model/mode summary shown in the Tickets panel header.</summary>
-    private void UpdateTicketPanelHeaderInfo()
-    {
-        IAiProvider? provider = _aiProviderRegistry.ActiveProvider;
-        string providerText = provider?.DisplayName ?? "No provider";
-        string model = AiChatPanel.CurrentModel ?? "default";
-        string modeText = AiChatPanel.ActiveMode?.DisplayName ?? "Agent";
-        TicketPanel.SetHeaderInfo(providerText, model, modeText);
-    }
-
-    private void TicketPanel_TicketActivated(object? sender, KaneCodeTicket ticket)
-    {
-        if (string.IsNullOrWhiteSpace(ticket.ActiveAgentId))
-        {
-            return;
-        }
-
-        Services.Ai.Agents.IAgent? agent = _agentOrchestrator.GetAgent(ticket.ActiveAgentId);
-        if (agent is null)
-        {
-            return;
-        }
-
-        AiChatPanel.SelectAgentFromOrchestrator(agent);
-        ShowLayoutAnchorable(AiChatAnchorable);
-    }
-
-    private void TicketPanel_TicketOpenRequested(object? sender, KaneCodeTicket ticket)
-    {
-        if (File.Exists(ticket.FilePath))
-        {
-            _viewModel.OpenFileByPath(ticket.FilePath);
-        }
-    }
-
-    /// <summary>
-    /// Refreshes the Git Changes panel after the user merges or commits a ticket's
-    /// worktree changes, so the newly applied files show up immediately.
-    /// </summary>
-    private void TicketPanel_TicketWorktreeMerged(object? sender, EventArgs e)
-    {
-        _viewModel.RefreshGitStatusCommand.Execute(null);
-    }
-
-    private void TicketPanel_NewTicketRequested(object? sender, EventArgs e)
-    {
-        NewTicketWindow dialog = new(
-            BuildProviderOptions(),
-            BuildModelOptions(),
-            BuildModeOptions(),
-            this);
-
-        if (dialog.ShowDialog() == true)
-        {
-            _ticketSystem.CreateTicket(
-                dialog.TicketTitle,
-                dialog.TicketDescription,
-                dialog.Provider,
-                dialog.Model,
-                dialog.AgentMode,
-                dialog.Priority,
-                dialog.StartAfter);
-        }
-    }
-
-    private List<string> BuildProviderOptions()
-    {
-        return _aiProviderRegistry.Providers
-            .Select(provider => provider.DisplayName)
-            .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
-            .ToList();
-    }
-
-    private List<string> BuildModelOptions()
-    {
-        return (_aiProviderRegistry.ActiveProvider?.AvailableModels ?? [])
-            .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
-            .ToList();
-    }
-
-    private List<string> BuildModeOptions()
-    {
-        List<string> options = _aiChatModeRegistry.Modes
-            .Select(mode => mode.DisplayName)
-            .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
-            .ToList();
-
-        foreach (AiPreset preset in AiPresetManager.Load())
-        {
-            options.Add(preset.Name);
-        }
-
-        return options;
-    }
-
-    /// <summary>
-    /// Creates the root agent in the orchestrator if it doesn't already exist.
-    /// Called whenever the provider or model changes so the root agent always
-    /// mirrors the chat panel's current configuration.
-    /// </summary>
-    private void EnsureRootAgent()
-    {
-        IAiProvider? provider = _aiProviderRegistry.ActiveProvider;
-        if (provider is null || !provider.IsConfigured)
-        {
-            return;
-        }
-
-        // If the root agent already exists, synchronize its config with the panel
-        if (_agentOrchestrator.RootAgent is not null)
-        {
-            return;
-        }
-
-        // Use the default mode (Application) for the initial root agent.
-        // The panel's SwitchToMode will update this when a mode is selected.
-        IAiChatMode defaultMode = _aiChatModeRegistry.Default
-            ?? _aiChatModeRegistry.Get("application")
-            ?? _aiChatModeRegistry.Modes.FirstOrDefault()
-            ?? throw new InvalidOperationException("No AI chat modes registered.");
-
-        AiProviderSettings? settings = _aiProviderRegistry.GetSettings(provider);
-        string model = Controls.AiChatPanel.SelectModel(provider.AvailableModels, settings?.SelectedModel) ?? "default";
-        string rootId = $"root_{Guid.NewGuid():N}";
-
-        _agentOrchestrator.CreateRootAgent(
-            rootId,
-            "Main Chat",
-            provider,
-            model,
-            defaultMode);
-    }
-
-    /// <summary>
-    /// Registers the available AI chat modes. Application mode is registered first
-    /// so it becomes the default mode when KaneCode launches. When a project is
-    /// subsequently loaded, the IDE automatically switches to the user's default
-    /// agent mode (a preset marked as default, or the built-in Agent mode).
-    /// </summary>
     private void RegisterAiChatModes()
     {
         // Providers for dynamic content in the Application mode system prompt
@@ -880,20 +671,8 @@ public partial class MainWindow : Window
 
     /// <summary>
 
-    /// <summary>
-    /// Resolves the project root used by path-aware agent tools. During a ticket agent
-    /// run, the ticket system pushes a worktree-root override via
-    /// <see cref="AgentToolContext.PushRunContext"/>; that override is honored here so
-    /// every file/build tool operates in the ticket's isolated workspace.
-    /// </summary>
     private string? GetAgentProjectRoot()
     {
-        string? overriddenRoot = AgentToolContext.GetProjectRootOverride();
-        if (!string.IsNullOrWhiteSpace(overriddenRoot))
-        {
-            return overriddenRoot;
-        }
-
         return _viewModel.LoadedWorkspacePath;
     }
 
@@ -993,14 +772,6 @@ public partial class MainWindow : Window
         // but that does not exist yet. Requests are saved as text files under the
         // KaneCode directory (ai-tool-requests) and have no immediate effect.
         _agentToolRegistry.Register(new RequestTool());
-
-        // ── Multi-agent tools ────────────────────────────────────────
-        _agentToolRegistry.Register(new Services.Ai.Agents.SpawnAgentTool());
-
-        // ── Ticket tools ──────────────────────────────────────────────
-        // Lets a ticket agent report its outcome back to the ticket system.
-        _agentToolRegistry.Register(new CompleteTicketTool(() => _ticketSystem));
-        _agentToolRegistry.Register(new UnableToCompleteTool(() => _ticketSystem));
     }
 
     private async Task InvokeOnUiThreadAsync(Func<Task> action)

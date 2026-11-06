@@ -1,6 +1,6 @@
 using KaneCode.Models;
 using KaneCode.Services;
-using KaneCode.Services.Tickets;
+
 using LibGit2Sharp;
 using System.IO;
 
@@ -93,8 +93,11 @@ public sealed class GitWorktreeTests
         string root = CreateRepositoryWithCommit();
         try
         {
-            TicketWorktreeManager manager = new();
-            string? worktreePath = manager.CreateWorktree(root, "My Ticket");
+            string worktreePath = Path.Combine(root, "My-Ticket");
+            using (Repository repository = new(root))
+            {
+                repository.Worktrees.Add("My-Ticket", worktreePath, false);
+            }
             Assert.NotNull(worktreePath);
 
             using GitService service = new();
@@ -109,7 +112,7 @@ public sealed class GitWorktreeTests
             Assert.False(linked.IsMain);
             Assert.False(linked.IsWorkspace);
             Assert.Equal("My-Ticket", linked.Name);
-            Assert.Equal("agent/My-Ticket", linked.BranchName);
+            Assert.Equal("My-Ticket", linked.BranchName);
             Assert.Equal(
                 Path.TrimEndingDirectorySeparator(Path.GetFullPath(worktreePath!)),
                 linked.Path,
@@ -127,8 +130,11 @@ public sealed class GitWorktreeTests
         string root = CreateRepositoryWithCommit();
         try
         {
-            TicketWorktreeManager manager = new();
-            string? worktreePath = manager.CreateWorktree(root, "My Ticket");
+            string worktreePath = Path.Combine(root, "My-Ticket");
+            using (Repository repository = new(root))
+            {
+                repository.Worktrees.Add("My-Ticket", worktreePath, false);
+            }
             Assert.NotNull(worktreePath);
 
             // Changes made inside the worktree must show up as that worktree's status.
@@ -141,7 +147,7 @@ public sealed class GitWorktreeTests
                 Path.TrimEndingDirectorySeparator(Path.GetFullPath(worktreePath!)),
                 Path.TrimEndingDirectorySeparator(service.RepositoryWorkingDirectory!),
                 ignoreCase: true);
-            Assert.Equal("agent/My-Ticket", service.CurrentBranchName);
+            Assert.Equal("My-Ticket", service.CurrentBranchName);
             Assert.Contains(service.GetStatus(), entry => entry.FilePath == "agent-change.txt");
 
             // The worktree can still see the whole repository, including the main worktree.
@@ -163,8 +169,11 @@ public sealed class GitWorktreeTests
         string root = CreateRepositoryWithCommit();
         try
         {
-            TicketWorktreeManager manager = new();
-            string? worktreePath = manager.CreateWorktree(root, "My Ticket");
+            string worktreePath = Path.Combine(root, "My-Ticket");
+            using (Repository repository = new(root))
+            {
+                repository.Worktrees.Add("My-Ticket", worktreePath, false);
+            }
             Assert.NotNull(worktreePath);
 
             // Delete the working directory but leave the admin entry behind.

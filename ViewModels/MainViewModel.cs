@@ -1,4 +1,4 @@
-using ICSharpCode.AvalonEdit;
+﻿using ICSharpCode.AvalonEdit;
 using ICSharpCode.AvalonEdit.CodeCompletion;
 using ICSharpCode.AvalonEdit.Document;
 using ICSharpCode.AvalonEdit.Highlighting;
@@ -4882,7 +4882,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
-        string? targetPath = Services.Tickets.TicketWorktreeManager.ComputeWorktreeProjectPath(
+        string? targetPath = Services.GitWorktreePaths.ComputeWorktreeProjectPath(
             worktree.Path,
             _loadedProjectOrSolutionPath,
             _gitService.RepositoryWorkingDirectory);

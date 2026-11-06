@@ -1,4 +1,4 @@
-<Window x:Class="KaneCode.MainWindow"
+﻿<Window x:Class="KaneCode.MainWindow"
 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
 xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
@@ -122,12 +122,6 @@ ResizeMode="CanResizeWithGrip">
                           Click="ViewMenuPanel_Click" />
                 <MenuItem Header="_AI Chat"
                           Tag="{Binding ElementName=AiChatAnchorable}"
-                          Click="ViewMenuPanel_Click" />
-                <MenuItem Header="_Tickets"
-                          Tag="{Binding ElementName=TicketAnchorable}"
-                          Click="ViewMenuPanel_Click" />
-                <MenuItem Header="_Agent Orchestrator"
-                          Tag="{Binding ElementName=AgentOrchestratorAnchorable}"
                           Click="ViewMenuPanel_Click" />
                 <MenuItem Header="_PowerShell"
                           Tag="{Binding ElementName=PowerShellAnchorable}"
@@ -678,20 +672,6 @@ ResizeMode="CanResizeWithGrip">
                                                      CanAutoHide="True"
                                                      ContentId="AiChatPane">
                             <controls:AiChatPanel x:Name="AiChatPanel" />
-                        </avalonDock:LayoutAnchorable>
-                        <avalonDock:LayoutAnchorable x:Name="TicketAnchorable" Title="Tickets"
-                                                     CanClose="False"
-                                                     CanHide="True"
-                                                     CanAutoHide="True"
-                                                     ContentId="TicketPane">
-                            <controls:TicketPanel x:Name="TicketPanel" />
-                        </avalonDock:LayoutAnchorable>
-                        <avalonDock:LayoutAnchorable x:Name="AgentOrchestratorAnchorable" Title="Agent Orchestrator"
-                                                     CanClose="False"
-                                                     CanHide="True"
-                                                     CanAutoHide="True"
-                                                     ContentId="AgentOrchestratorPane">
-                            <controls:AgentOrchestratorPanel x:Name="AgentOrchestratorPanel" />
                         </avalonDock:LayoutAnchorable>
                         <avalonDock:LayoutAnchorable x:Name="PowerShellAnchorable" Title="PowerShell"
                                                      CanClose="False"

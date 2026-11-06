@@ -1,7 +1,7 @@
-using KaneCode.Models;
+﻿using KaneCode.Models;
 using KaneCode.Services;
 using KaneCode.Services.Ai;
-using KaneCode.Services.Ai.Agents;
+
 using KaneCode.Services.Ai.Modes;
 using KaneCode.Theming;
 using System.Diagnostics;
@@ -48,25 +48,14 @@ public partial class AiChatPanel : UserControl
     private AiChatModeRegistry? _modeRegistry;
     private AiDebugLogService? _debugLogService;
     private ExternalContextDirectoryRegistry? _externalContextDirectoryRegistry;
-    private Services.Ai.Agents.AgentOrchestrator? _agentOrchestrator;
 
-    /// <summary>Raised when the chat requests that the orchestrator panel be shown.</summary>
-    internal event Action? AgentOrchestratorRequested;
 
     /// <summary>
     /// When non-null, the chat panel is displaying the conversation of a specific
     /// agent (identified by this ID) rather than the normal <see cref="AiConversation"/>.
     /// Set to null to restore the normal conversation view.
     /// </summary>
-    private string? _viewingAgentId;
 
-    /// <summary>
-    /// The agent currently rendered in the panel (matching <see cref="_viewingAgentId"/>),
-    /// held so its <see cref="Services.Ai.Agents.IAgent.Activity"/> and
-    /// <see cref="Services.Ai.Agents.IAgent.TokenStreamed"/> subscriptions can be
-    /// released when the view changes.
-    /// </summary>
-    private Services.Ai.Agents.IAgent? _viewedAgent;
 
     /// <summary>
     /// 1 while a refresh of the agent view is already queued on the dispatcher.
@@ -75,13 +64,11 @@ public partial class AiChatPanel : UserControl
     /// dropped — the queued one reads the agent's messages when it runs, so it still
     /// picks up everything that arrived in the meantime.
     /// </summary>
-    private int _agentViewRefreshQueued;
 
     /// <summary>
     /// Guard flag to prevent <see cref="AgentSessionSelector_SelectionChanged"/>
     /// from triggering view switches during programmatic refreshes of the dropdown.
     /// </summary>
-    private bool _isUpdatingAgentSessions;
 
     /// <summary>
     /// When the user switches to an agent view while streaming is active, the root
@@ -91,12 +78,6 @@ public partial class AiChatPanel : UserControl
     /// </summary>
     private List<UIElement>? _savedRootMessageChildren;
 
-    /// <summary>
-    /// Per-agent streaming state used by <see cref="RenderAgentStreamToken"/> to
-    /// incrementally render an agent's response as it arrives via the agent's
-    /// <see cref="Services.Ai.Agents.IAgent.TokenStreamed"/> event. Keyed by agent ID.
-    /// </summary>
-    private readonly Dictionary<string, AgentStreamingState> _agentStreamingStates = new();
 
     private IAiChatMode? _activeMode;
     private AiConversation? _activeConversation;
@@ -278,27 +259,7 @@ public partial class AiChatPanel : UserControl
         public CancellationTokenSource? ToolCancellation { get; set; }
     }
 
-    /// <summary>
-    /// Tracks the streaming state for a sub-agent being viewed in the chat panel.
-    /// Holds references to the UI elements being updated as tokens arrive, plus
-    /// accumulated text builders so incremental updates can be rendered efficiently
-    /// without re-rendering the entire message panel on every token.
-    /// </summary>
-    private sealed class AgentStreamingState
-    {
-        public StringBuilder ResponseBuilder { get; } = new();
-        public StringBuilder ReasoningBuilder { get; } = new();
-        public StackPanel? AssistantContainer;
-        public RichTextBox? AssistantBlock;
-        public StreamSectionVisual? ThinkingSection;
-        public ChunkedTextPresenter? ThinkingPresenter;
-        public readonly Dictionary<int, ToolCallSectionVisual> ToolCallBlocks = new();
-        public int ReasoningTokenCount;
-        public int ContentTokenCount;
-        public readonly Stopwatch Stopwatch = Stopwatch.StartNew();
-        public bool HasContent;
-        public bool HasThinking;
-    }
+
 
     /// <summary>
     /// Accumulates UI update actions from the background streaming thread and dispatches
@@ -627,11 +588,6 @@ public partial class AiChatPanel : UserControl
         }
     }
 
-    /// <summary>
-    /// The chat mode currently active in the chat panel, or null when the mode
-    /// registry has not been configured yet. Used by the ticket system to inherit
-    /// the user's current agent mode when dispatching tickets.
-    /// </summary>
     internal IAiChatMode? ActiveMode => _activeMode;
 
     /// <summary>
@@ -642,67 +598,7 @@ public partial class AiChatPanel : UserControl
         _provider = provider;
         _model = model;
         UpdateSvgToContextCheckBox();
-        SyncRootAgentConfig();
     }
-
-    /// <summary>
-    /// Synchronizes the root agent with the chat panel's current provider, model,
-    /// and mode. Recreates the root agent if any of these have changed. Called
-    /// whenever the user switches provider, model, or mode.
-    /// </summary>
-    private void SyncRootAgentConfig()
-    {
-        if (_agentOrchestrator is null)
-        {
-            return;
-        }
-
-        Services.Ai.Agents.IAgent? currentRoot = _agentOrchestrator.RootAgent;
-        IAiProvider? provider = _provider ?? _providerRegistry?.ActiveProvider;
-        IAiChatMode? mode = _activeMode ?? _modeRegistry?.Default;
-        string model = _model ?? provider?.AvailableModels.FirstOrDefault() ?? "default";
-
-        if (provider is null || !provider.IsConfigured || mode is null)
-        {
-            return;
-        }
-
-        // Check if the current root agent already matches
-        if (currentRoot is not null &&
-            ReferenceEquals(currentRoot.Provider, provider) &&
-            string.Equals(currentRoot.Model, model, StringComparison.Ordinal) &&
-            ReferenceEquals(currentRoot.Mode, mode))
-        {
-            return;
-        }
-
-        // Remove the old root agent (and its descendants)
-        if (currentRoot is not null)
-        {
-            if (_viewingAgentId is not null)
-            {
-                SwitchToNormalView();
-            }
-
-            _agentOrchestrator.RemoveAgent(currentRoot.Id);
-        }
-
-        // Create a new root agent with the current config
-        string rootId = $"root_{Guid.NewGuid():N}";
-        _agentOrchestrator.CreateRootAgent(
-            rootId,
-            "Main Chat",
-            provider,
-            model,
-            mode);
-    }
-
-    /// <summary>
-    /// Enables or disables the "Add SVG to context" checkbox based on whether
-    /// the current AI provider supports images. When the provider does not support
-    /// images, the checkbox is unchecked and greyed out so SVG content is never
-    /// attached as vision context regardless of any stale user preference.
-    /// </summary>
     private void UpdateSvgToContextCheckBox()
     {
         bool supportsImages = _provider?.SupportsImages ?? false;
@@ -806,7 +702,6 @@ public partial class AiChatPanel : UserControl
 
         if (!string.IsNullOrWhiteSpace(_loadedConversationProjectKey) && GeneralSettingsManager.LoadSaveAiConversations())
         {
-            SnapshotSubAgentConversations();
             try
             {
                 AiConversationStore.SaveState(_loadedConversationProjectKey, _conversationState);
@@ -850,128 +745,13 @@ public partial class AiChatPanel : UserControl
         _debugLogService = debugLogService;
     }
 
-    /// <summary>
-    /// Sets the multi-agent orchestrator. When configured, <c>spawn_agent</c> tool calls
-    /// are delegated to the orchestrator instead of being handled inline.
-    /// Also subscribes to agent lifecycle events to populate the agent session dropdown.
-    /// </summary>
-    internal void SetOrchestrator(Services.Ai.Agents.AgentOrchestrator orchestrator)
-    {
-        ArgumentNullException.ThrowIfNull(orchestrator);
 
-        // Unsubscribe from previous orchestrator if any
-        if (_agentOrchestrator is not null)
-        {
-            _agentOrchestrator.AgentChanged -= Orchestrator_AgentChanged;
-        }
 
-        _agentOrchestrator = orchestrator;
-        _agentOrchestrator.AgentChanged += Orchestrator_AgentChanged;
 
-        // Populate the dropdown with existing agents
-        RefreshAgentSessions();
-    }
 
-    /// <summary>
-    /// Handles agent lifecycle events from the orchestrator.
-    /// Refreshes the agent session dropdown when agents are created or removed.
-    /// </summary>
-    private void Orchestrator_AgentChanged(object? sender, Services.Ai.Agents.AgentEventArgs e)
-    {
-        // Dispatch to UI thread since this event may come from a background context
-        Dispatcher.BeginInvoke(() => RefreshAgentSessions());
-    }
 
-    /// <summary>
-    /// Returns the root agent ID if the orchestrator has a root agent, or null.
-    /// Used by <see cref="SendMessageAsync"/> to delegate tool execution to the
-    /// orchestrator (file-locking, spawn_agent interception).
-    /// </summary>
-    private string? GetRootAgentId()
-    {
-        if (_agentOrchestrator?.RootAgent is { } rootAgent)
-        {
-            return rootAgent.Id;
-        }
 
-        return null;
-    }
 
-    /// <summary>
-    /// Populates the agent session selector dropdown with all current agents
-    /// from the orchestrator, showing the root agent and any sub-agents.
-    /// Preserves the currently viewed agent selection across refreshes.
-    /// </summary>
-    private void RefreshAgentSessions()
-    {
-        if (_agentOrchestrator is null)
-        {
-            AgentSessionSelector.ItemsSource = null;
-            AgentSessionSelector.IsEnabled = false;
-            AgentSessionSelector.ToolTip = "Agent orchestrator not initialized";
-            return;
-        }
-
-        IReadOnlyCollection<Services.Ai.Agents.IAgent> agents = _agentOrchestrator.GetAllAgents();
-
-        if (agents.Count == 0)
-        {
-            AgentSessionSelector.ItemsSource = null;
-            AgentSessionSelector.IsEnabled = false;
-            AgentSessionSelector.ToolTip = "No active agents";
-            return;
-        }
-
-        // Build display items, ordering root first then sub-agents by depth
-        List<AgentSessionItem> items = agents
-            .OrderBy(a => a.Role)
-            .ThenBy(a => a.Id)
-            .Select(a => new AgentSessionItem(a))
-            .ToList();
-
-        // Remember the currently selected agent ID before rebinding
-        string? previouslySelectedId = (AgentSessionSelector.SelectedItem as AgentSessionItem)?.Agent.Id;
-
-        _isUpdatingAgentSessions = true;
-        try
-        {
-            AgentSessionSelector.ItemsSource = items;
-            AgentSessionSelector.IsEnabled = true;
-            AgentSessionSelector.ToolTip = "Select an agent session";
-
-            // Restore the previously selected agent if it still exists
-            if (previouslySelectedId is not null)
-            {
-                AgentSessionItem? previousItem = items.FirstOrDefault(
-                    i => string.Equals(i.Agent.Id, previouslySelectedId, StringComparison.Ordinal));
-                if (previousItem is not null)
-                {
-                    AgentSessionSelector.SelectedItem = previousItem;
-                    return;
-                }
-
-                // The previously selected agent was removed — switch back to normal view
-                if (_viewingAgentId is not null)
-                {
-                    SwitchToNormalView();
-                }
-            }
-
-            // Auto-select the root agent if nothing is selected
-            if (AgentSessionSelector.SelectedItem is null)
-            {
-                AgentSessionItem? rootItem = items.FirstOrDefault(i => i.Agent.Role == Services.Ai.Agents.AgentRole.Root);
-                if (rootItem is not null)
-                {
-                    AgentSessionSelector.SelectedItem = rootItem;
-                }
-            }
-        }
-        finally
-        {
-            _isUpdatingAgentSessions = false;
-        }
-    }
 
     /// <summary>
     /// Defines the ordered tool group names and their display labels.
@@ -1634,7 +1414,6 @@ public partial class AiChatPanel : UserControl
         AppendSystemMessage($"Switched to {mode.DisplayName} mode.");
         RefreshToolsCheckboxPanel();
         RefreshContextWindowDisplay();
-        SyncRootAgentConfig();
     }
 
     /// <summary>
@@ -1756,9 +1535,6 @@ public partial class AiChatPanel : UserControl
 
     private void TryLoadPersistedConversation()
     {
-        // Clear any sub-agents from a previous session
-        RemoveAllSubAgents();
-        SwitchToNormalView();
         _conversationState.Conversations.Clear();
         _conversationState.ActiveConversationId = null;
         _activeConversation = null;
@@ -1822,7 +1598,6 @@ public partial class AiChatPanel : UserControl
         {
             AiConversation activeConversation = EnsureActiveConversation();
             _conversationState.ActiveConversationId = activeConversation.Id;
-            SnapshotSubAgentConversations();
             AiConversationStore.SaveState(key, _conversationState);
         }
         catch (IOException ex)
@@ -2729,14 +2504,6 @@ public partial class AiChatPanel : UserControl
 
     private void NewConversationButton_Click(object sender, RoutedEventArgs e)
     {
-        // Remove all sub-agents from the previous conversation
-        RemoveAllSubAgents();
-        SwitchToNormalView();
-
-        // Capture the previous conversation's manual tool selection before the
-        // active conversation changes, so a new conversation created while in
-        // Custom mode can inherit it (Custom mode stores tools per-conversation
-        // and has no default tool set of its own).
         AiConversation previousConversation = EnsureActiveConversation();
         HashSet<string>? previousEnabledTools = previousConversation.EnabledTools is null
             ? null
@@ -2776,171 +2543,16 @@ public partial class AiChatPanel : UserControl
     /// Handles selection changes on the agent session selector dropdown.
     /// Switches the chat panel to display the selected agent's conversation.
     /// </summary>
-    private void AgentSessionSelector_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        // Don't react to programmatic selection changes during dropdown refreshes
-        if (_isUpdatingAgentSessions)
-        {
-            return;
-        }
 
-        if (AgentSessionSelector.SelectedItem is not AgentSessionItem selectedItem)
-        {
-            return;
-        }
 
-        Services.Ai.Agents.IAgent agent = selectedItem.Agent;
 
-        // If selecting the root agent, restore the normal conversation view
-        if (agent.Role == Services.Ai.Agents.AgentRole.Root)
-        {
-            SwitchToNormalView();
-            return;
-        }
-
-        // Switching to a sub-agent — render its conversation
-        SwitchToAgentView(agent);
-    }
-
-    /// <summary>
-    /// Restores the normal conversation view (the root agent / AiConversation).
-    /// Re-enables the input panel. If streaming is still active (e.g. a sub-agent
-    /// is running), the root conversation's saved UI elements are restored rather
-    /// than re-rendering (which would cancel the stream).
-    /// </summary>
-    private void SwitchToNormalView()
-    {
-        _viewingAgentId = null;
-        DetachViewedAgent();
-
-        // Restore the input area
-        SetInputEnabled(true);
-
-        // Restore normal Send button behavior
-        SendButton.Content = _isStreaming ? "⏹ Stop" : "Send";
-        SendButton.Click -= BackToChatButton_Click;
-        SendButton.Click -= StopButton_Click;
-        SendButton.Click -= SendButton_Click;
-
-        if (_isStreaming)
-        {
-            SendButton.Click += StopButton_Click;
-        }
-        else
-        {
-            SendButton.Click += SendButton_Click;
-        }
-
-        // Restore the root conversation view
-        if (_isStreaming && _savedRootMessageChildren is not null)
-        {
-            // Restore the root conversation's UI elements that were saved
-            // when the user switched to the agent view.
-            _streamSections.Clear();
-            _inlineImageBorders.Clear();
-            _inlineContextSections.Clear();
-            PinnedSectionPanel.Children.Clear();
-            PinnedSectionPanel.Visibility = Visibility.Collapsed;
-            MessagePanel.Children.Clear();
-
-            foreach (UIElement child in _savedRootMessageChildren)
-            {
-                MessagePanel.Children.Add(child);
-            }
-
-            _savedRootMessageChildren = null;
-        }
-        else if (!_isStreaming)
-        {
-            // Streaming not active — safe to fully re-render the conversation
-            _savedRootMessageChildren = null;
-            RenderActiveConversation();
-        }
-        else
-        {
-            // Streaming is active but saved children are null. This can happen
-            // if the user switched to an agent view when streaming was not active,
-            // or if the saved children were already consumed by a prior call.
-            // Do NOT call RenderActiveConversation() here — it would call
-            // CancelStreaming() and kill the in-progress root conversation.
-            // The streaming loop's finally block will handle the UI update
-            // when it completes (if _viewingAgentId is null at that point).
-            _savedRootMessageChildren = null;
-        }
-
-        // Re-select the root agent in the dropdown if needed.
-        // Wrap in _isUpdatingAgentSessions to suppress the SelectionChanged
-        // handler — without this, setting SelectedItem fires
-        // AgentSessionSelector_SelectionChanged, which calls SwitchToNormalView()
-        // a second time. In that second call _savedRootMessageChildren is already
-        // null, so it falls through to RenderActiveConversation() → CancelStreaming(),
-        // killing the root conversation mid-stream.
-        if (_agentOrchestrator?.RootAgent is { } rootAgent)
-        {
-            _isUpdatingAgentSessions = true;
-            try
-            {
-                foreach (object item in AgentSessionSelector.Items)
-                {
-                    if (item is AgentSessionItem agentItem &&
-                        string.Equals(agentItem.Agent.Id, rootAgent.Id, StringComparison.Ordinal))
-                    {
-                        AgentSessionSelector.SelectedItem = item;
-                        break;
-                    }
-                }
-            }
-            finally
-            {
-                _isUpdatingAgentSessions = false;
-            }
-        }
-    }
 
     /// <summary>
     /// Switches the chat panel to display the specified agent's conversation.
     /// Disables the input panel and shows a "◀ Back" button to return to the
     /// normal conversation view.
     /// </summary>
-    private void SwitchToAgentView(Services.Ai.Agents.IAgent agent)
-    {
-        ArgumentNullException.ThrowIfNull(agent);
 
-        _viewingAgentId = agent.Id;
-
-        // Follow the agent's live progress. This is what keeps the view moving for
-        // agents this panel did not dispatch itself (ticket agents, and sub-agents
-        // spawned by another agent) — without it the panel would only ever show the
-        // snapshot taken at the moment the user switched to the agent.
-        AttachViewedAgent(agent);
-
-        // Disable the input area — the user cannot send messages to a sub-agent
-        SetInputEnabled(false);
-
-        // Change Send button to "◀ Back"
-        SendButton.Content = "◀ Back";
-        SendButton.Click -= SendButton_Click;
-        SendButton.Click -= StopButton_Click;
-        SendButton.Click += BackToChatButton_Click;
-
-        // Do NOT cancel streaming — the sub-agent (or root loop) is still running
-        // on a background thread and should continue uninterrupted.
-
-        // If streaming is active, save the root conversation's UI children before
-        // clearing the panel so they can be restored when the user switches back.
-        if (_isStreaming)
-        {
-            _savedRootMessageChildren = MessagePanel.Children.Cast<UIElement>().ToList();
-        }
-        else
-        {
-            _savedRootMessageChildren = null;
-        }
-
-        // Clear and re-render using the agent's current messages. Live updates
-        // arrive through the subscriptions taken out by AttachViewedAgent above.
-        RefreshAgentViewMessages(agent);
-    }
 
     /// <summary>
     /// Clears the message panel and re-renders the agent's current messages.
@@ -2948,66 +2560,18 @@ public partial class AiChatPanel : UserControl
     /// Called both on initial switch and from the agent's iteration callback
     /// for live progress updates.
     /// </summary>
-    private void RefreshAgentViewMessages(Services.Ai.Agents.IAgent agent)
-    {
-        // Drop any accumulated streaming state: the panel is about to be rebuilt from
-        // the agent's messages, so the next token must start a fresh section rather
-        // than append to text that is already part of the re-rendered history.
-        _agentStreamingStates.Remove(agent.Id);
 
-        _streamSections.Clear();
-        _inlineImageBorders.Clear();
-        _inlineContextSections.Clear();
-        MessagePanel.Children.Clear();
-        PinnedSectionPanel.Children.Clear();
-        PinnedSectionPanel.Visibility = Visibility.Collapsed;
-
-        // Take a single snapshot: each read of Messages copies the agent's list, and
-        // the counts below must describe exactly what was rendered.
-        IReadOnlyList<AiChatMessage> messages = agent.Messages;
-        RenderAgentMessages(messages);
-
-        // Update stats bar for the agent
-        int messageCount = messages.Count;
-        int toolCallCount = messages.Count(m => m.Role == AiChatRole.Tool);
-        StatsBar.Text = $"{messageCount} msgs · {toolCallCount} tool results";
-        ContextWindowBar.Text = $"agent: {agent.DisplayName}  •  model: {agent.Model}";
-    }
 
     /// <summary>
     /// Subscribes to the given agent's live progress events so the agent view keeps
     /// updating while the agent runs, releasing any previous subscription first.
     /// </summary>
-    private void AttachViewedAgent(Services.Ai.Agents.IAgent agent)
-    {
-        ArgumentNullException.ThrowIfNull(agent);
 
-        if (ReferenceEquals(_viewedAgent, agent))
-        {
-            return;
-        }
-
-        DetachViewedAgent();
-
-        _viewedAgent = agent;
-        agent.Activity += ViewedAgent_Activity;
-        agent.TokenStreamed += ViewedAgent_TokenStreamed;
-    }
 
     /// <summary>
     /// Releases the live progress subscription held on the agent currently being viewed.
     /// </summary>
-    private void DetachViewedAgent()
-    {
-        if (_viewedAgent is null)
-        {
-            return;
-        }
 
-        _viewedAgent.Activity -= ViewedAgent_Activity;
-        _viewedAgent.TokenStreamed -= ViewedAgent_TokenStreamed;
-        _viewedAgent = null;
-    }
 
     /// <summary>
     /// Handles an agent progress notification. Raised on the agent's run thread, so
@@ -3015,456 +2579,30 @@ public partial class AiChatPanel : UserControl
     /// panel from the agent's message history: that is what surfaces completed tool
     /// results, and it is also the final render when the run ends.
     /// </summary>
-    private void ViewedAgent_Activity(object? sender, Services.Ai.Agents.AgentActivityEventArgs e)
-    {
-        if (sender is not Services.Ai.Agents.IAgent agent)
-        {
-            return;
-        }
 
-        if (Interlocked.Exchange(ref _agentViewRefreshQueued, 1) == 1)
-        {
-            // A refresh is already pending and has not started reading yet, so it will
-            // render this update too.
-            return;
-        }
-
-        string agentId = agent.Id;
-        Dispatcher.BeginInvoke(() =>
-        {
-            Interlocked.Exchange(ref _agentViewRefreshQueued, 0);
-
-            if (!string.Equals(_viewingAgentId, agentId, StringComparison.Ordinal))
-            {
-                return;
-            }
-
-            RefreshAgentViewMessages(agent);
-        });
-    }
 
     /// <summary>
     /// Handles a streaming token from the agent being viewed. Raised on the agent's
     /// run thread; the render is queued on the UI thread with <see cref="Dispatcher.BeginInvoke"/>
     /// so the agent never blocks waiting on the UI.
     /// </summary>
-    private void ViewedAgent_TokenStreamed(object? sender, Services.Ai.Agents.AgentTokenEventArgs e)
-    {
-        if (sender is not Services.Ai.Agents.IAgent agent)
-        {
-            return;
-        }
 
-        string agentId = agent.Id;
-        AiStreamToken token = e.Token;
-        Dispatcher.BeginInvoke(() => RenderAgentStreamToken(agentId, token));
-    }
 
     /// <summary>
     /// Renders a list of AI chat messages into the message panel.
     /// This is a standalone version of <see cref="RebuildNormalConversation"/>
     /// that operates directly on a message list instead of an <see cref="AiConversation"/>.
     /// </summary>
-    private void RenderAgentMessages(IReadOnlyList<AiChatMessage> messages)
-    {
-        ArgumentNullException.ThrowIfNull(messages);
 
-        Dictionary<string, ToolCallSectionVisual> toolCallBlocks = new(StringComparer.Ordinal);
-        StackPanel? lastAssistantContainer = null;
-        RichTextBox? lastAssistantBlock = null;
 
-        foreach (AiChatMessage message in messages)
-        {
-            switch (message.Role)
-            {
-                case AiChatRole.System:
-                    AppendSystemMessage(message.Content);
-                    lastAssistantContainer = null;
-                    lastAssistantBlock = null;
-                    break;
-                case AiChatRole.User:
-                    AppendUserMessage(message.Content);
-                    lastAssistantContainer = null;
-                    lastAssistantBlock = null;
-                    break;
-                case AiChatRole.Assistant:
-                    (lastAssistantContainer, lastAssistantBlock) = CreateAssistantMessageBlock();
 
-                    if (!string.IsNullOrWhiteSpace(message.ThinkingContent))
-                    {
-                        (StreamSectionVisual thinkingSection, ChunkedTextPresenter thinkingPresenter) = CreateThinkingSection(
-                            lastAssistantContainer, lastAssistantBlock);
-                        thinkingPresenter.ReplaceAll(FormatDisplayedAssistantContent(
-                            message.ThinkingContent, ShouldRemoveVerticalWhitespace()));
-                        SetInlineSectionHeader(thinkingSection, "Thought");
-                    }
 
-                    if (message.ToolCalls is not null)
-                    {
-                        foreach (AiToolCallRequest toolCall in message.ToolCalls)
-                        {
-                            ToolCallSectionVisual block = CreateToolCallBlock(
-                                toolCall.FunctionName, toolCall.ArgumentsJson,
-                                lastAssistantContainer, lastAssistantBlock);
-                            toolCallBlocks[toolCall.Id] = block;
-                        }
-                    }
 
-                    RenderAssistantContent(lastAssistantBlock, message.Content);
-                    break;
-                case AiChatRole.Tool:
-                    if (message.ToolCallId is not null &&
-                        toolCallBlocks.TryGetValue(message.ToolCallId, out ToolCallSectionVisual? toolCallBlock))
-                    {
-                        TryParseToolResult(message.Content, out bool success, out string resultText);
-                        ToolCallResult toolCallResult = BuildToolCallResult(resultText, success, message.Details);
-                        FinalizeToolCallBlock(toolCallBlock, toolCallResult);
-                    }
-                    else
-                    {
-                        AppendSystemMessage($"Tool result: {message.Content}");
-                    }
 
-                    break;
-            }
-        }
-    }
 
-    /// <summary>
-    /// Renders a streaming token from the agent being viewed, enabling real-time text
-    /// streaming for any agent — a sub-agent spawned from this panel, a sub-agent
-    /// spawned by another agent, or a ticket agent dispatched by the ticket system.
-    ///
-    /// This method is invoked from <see cref="ViewedAgent_TokenStreamed"/>, which
-    /// subscribes to <see cref="IAgent.TokenStreamed"/> while the panel shows an agent
-    /// session and marshals to the UI thread via <see cref="Dispatcher.BeginInvoke"/>,
-    /// so this method always runs on the UI thread. It accumulates token text in an
-    /// <see cref="AgentStreamingState"/> and renders it incrementally — mirroring the
-    /// streaming behavior of the main <see cref="SendMessageAsync"/> loop.
-    ///
-    /// The streaming state is cleared by <see cref="RefreshAgentViewMessages"/>, which
-    /// runs whenever the agent reports an <see cref="Services.Ai.Agents.AgentActivityKind"/>
-    /// (iteration start, new messages, run completed) and when the user switches into the
-    /// agent view. This ensures that between streaming sessions the panel is re-rendered
-    /// from the agent's <see cref="IAgent.Messages"/> list (which contains the completed
-    /// assistant message), and the next streaming session starts with fresh UI elements.
-    /// </summary>
-    /// <summary>
-    /// Handles a streaming token for a spawn_agent's inline section, updating
-    /// the header preview and the response/thinking content inside the section.
-    /// Called from the sub-agent's token callback during parallel execution.
-    /// Always runs on the UI thread (the callback dispatches to it).
-    /// </summary>
-    private void HandleSpawnAgentInlineToken(SpawnAgentInlineContext ctx, AiStreamToken token)
-    {
-        bool toolsEnabled = _activeMode?.ToolsEnabled == true;
 
-        switch (token.Type)
-        {
-            case AiStreamTokenType.Content:
-                ctx.ResponseBuilder.Append(token.Text);
-                ctx.ContentTokenCount++;
-                ctx.HasContent = true;
 
-                string displayedContent = GetVisibleAssistantContent(
-                    ctx.ResponseBuilder.ToString(), toolsEnabled);
-                ctx.ResponsePresenter.ReplaceAll(displayedContent);
 
-                SetInlineSectionHeaderNoPinnedUpdate(
-                    ctx.Section,
-                    $"Sub-agent: {ctx.DisplayName}  •  {ctx.ContentTokenCount:N0} tokens");
-                UpdateStreamingContentPreview(ctx.Section, GetStreamingPreview(
-                    ctx.ResponseBuilder.ToString()));
-
-                if (IsMessageScrollerNearBottom())
-                {
-                    MessageScroller.ScrollToEnd();
-                }
-                break;
-
-            case AiStreamTokenType.Reasoning:
-                ctx.ReasoningBuilder.Append(token.Text);
-                ctx.ReasoningTokenCount++;
-                ctx.HasThinking = true;
-
-                if (ctx.ThinkingPresenter is null)
-                {
-                    (StreamSectionVisual thinkingSection, ChunkedTextPresenter thinkingPresenter) =
-                        CreateThinkingSection(ctx.Section.ContentPanel, insertBefore: null);
-                    ctx.ThinkingSection = thinkingSection;
-                    ctx.ThinkingPresenter = thinkingPresenter;
-                }
-
-                ctx.ThinkingPresenter.Append(token.Text);
-                SetInlineSectionHeaderNoPinnedUpdate(
-                    ctx.ThinkingSection!,
-                    $"Thinking ({ctx.ReasoningTokenCount:N0} tokens)...");
-                UpdateStreamingContentPreview(ctx.ThinkingSection!,
-                    GetStreamingPreview(ctx.ReasoningBuilder.ToString()));
-
-                if (IsMessageScrollerNearBottom())
-                {
-                    MessageScroller.ScrollToEnd();
-                }
-                break;
-
-            case AiStreamTokenType.ToolCall:
-                // Create a mini tool-call section for each sub-agent tool call
-                if (token.ToolCall is { } toolCall && !string.IsNullOrWhiteSpace(toolCall.FunctionName))
-                {
-                    if (!ctx.SubToolCallBlocks.TryGetValue(toolCall.Index, out ToolCallSectionVisual? subBlock))
-                    {
-                        Brush toolBg = FindBrush(ThemeResourceKeys.AiChatToolCallBackground);
-                        Brush toolContentBg = FindBrush(ThemeResourceKeys.AiChatToolCallContentBackground);
-                        Brush toolFg = FindBrush(ThemeResourceKeys.AiChatToolCallForeground);
-                        Brush toolBorder = FindBrush(ThemeResourceKeys.AiChatToolCallBorder);
-
-                        StreamSectionVisual section = CreateInlineSection(
-                            $"🔧 {toolCall.FunctionName}...",
-                            toolBg,
-                            toolContentBg,
-                            toolFg,
-                            toolBorder,
-                            ctx.Section.ContentPanel,
-                            insertBefore: null,
-                            streamingContentForeground: FindBrush("AiChatStreamingContentForeground"),
-                            stopButton: null);
-
-                        TextBlock argsBlock = new()
-                        {
-                            TextWrapping = TextWrapping.Wrap,
-                            Foreground = toolFg,
-                            FontSize = 10,
-                            FontFamily = new FontFamily("Cascadia Code, Consolas, Courier New")
-                        };
-                        section.ContentPanel.Children.Add(argsBlock);
-
-                        ChunkedTextPresenter argsPresenter = new(
-                            section.ContentPanel,
-                            toolFg,
-                            new FontFamily("Cascadia Code, Consolas, Courier New"),
-                            10);
-
-                        subBlock = new ToolCallSectionVisual(section, argsPresenter, argsBlock, toolCall.FunctionName, toolCall.ArgumentsJson);
-                        ctx.SubToolCallBlocks[toolCall.Index] = subBlock;
-
-                        SetInlineSectionExpanded(section, isExpanded: false);
-                    }
-                    else
-                    {
-                        // Update the streaming arguments
-                        UpdateToolCallBlock(subBlock, toolCall.FunctionName, toolCall.ArgumentsJson);
-                    }
-                }
-                break;
-        }
-    }
-
-    /// <summary>
-    /// Finalizes a spawn_agent inline section after the sub-agent completes.
-    /// Updates the header to show the final token count and the completion status,
-    /// and applies green/red coloring matching the regular tool-call convention.
-    /// </summary>
-    private void FinalizeSpawnAgentSection(SpawnAgentInlineContext ctx, bool success)
-    {
-        string status = success ? "✓ completed" : "✗ failed";
-        string header = ctx.ContentTokenCount > 0
-            ? $"Sub-agent: {ctx.DisplayName}  •  {ctx.ContentTokenCount:N0} tokens  •  {status}"
-            : $"Sub-agent: {ctx.DisplayName}  •  {status}";
-
-        SetInlineSectionHeaderNoPinnedUpdate(ctx.Section, header);
-
-        // Apply success/failure coloring to the section header
-        Brush resultForeground = FindBrush(GetToolCallHeaderForegroundKey(success));
-        SetInlineSectionForeground(ctx.Section, resultForeground);
-
-        // Finalize thinking header if present
-        if (ctx.ThinkingSection is not null && ctx.HasThinking)
-        {
-            SetInlineSectionHeaderNoPinnedUpdate(
-                ctx.ThinkingSection!,
-                ctx.ReasoningTokenCount > 0
-                    ? $"Thought for {ctx.ReasoningTokenCount:N0} tokens"
-                    : "Thought");
-        }
-
-        // Finalize any pending sub-tool-call blocks
-        foreach (ToolCallSectionVisual block in ctx.SubToolCallBlocks.Values)
-        {
-            if (block.Section.HeaderText.Text.EndsWith("...", StringComparison.Ordinal))
-            {
-                SetInlineSectionHeaderNoPinnedUpdate(
-                    block.Section,
-                    block.Section.HeaderText.Text.Replace("...", " ✓", StringComparison.Ordinal));
-            }
-        }
-    }
-
-    /// <summary>
-    /// Called at the start of each sub-agent iteration to preserve the
-    /// previous thinking/tool-call sections and reset for the new iteration.
-    /// </summary>
-    private void BeginSpawnAgentIteration(SpawnAgentInlineContext ctx)
-    {
-        // Finalize the previous thinking section header
-        if (ctx.ThinkingSection is not null && ctx.HasThinking)
-        {
-            SetInlineSectionHeaderNoPinnedUpdate(
-                ctx.ThinkingSection,
-                ctx.ReasoningTokenCount > 0
-                    ? $"Thought for {ctx.ReasoningTokenCount:N0} tokens"
-                    : "Thought");
-        }
-
-        // Finalize any pending tool-call blocks (they completed in the previous iteration)
-        foreach (ToolCallSectionVisual block in ctx.SubToolCallBlocks.Values)
-        {
-            if (block.Section.HeaderText.Text.EndsWith("...", StringComparison.Ordinal))
-            {
-                SetInlineSectionHeaderNoPinnedUpdate(
-                    block.Section,
-                    block.Section.HeaderText.Text.Replace("...", " ✓", StringComparison.Ordinal));
-            }
-        }
-
-        // Reset for the new iteration
-        ctx.ThinkingSection = null;
-        ctx.ThinkingPresenter = null;
-        ctx.ReasoningBuilder.Clear();
-        ctx.ReasoningTokenCount = 0;
-        ctx.HasThinking = false;
-        ctx.ResponseBuilder.Clear();
-        ctx.ContentTokenCount = 0;
-        ctx.HasContent = false;
-        ctx.SubToolCallBlocks.Clear();
-    }
-
-    private void RenderAgentStreamToken(string agentId, AiStreamToken token)
-    {
-        if (_viewingAgentId != agentId)
-        {
-            return;
-        }
-
-        if (!_agentStreamingStates.TryGetValue(agentId, out AgentStreamingState? state))
-        {
-            state = new AgentStreamingState();
-            _agentStreamingStates[agentId] = state;
-        }
-
-        // If the panel was cleared (e.g., by RefreshAgentViewMessages or SwitchToAgentView),
-        // the assistant container may no longer be in the panel. Reset the streaming state
-        // so new UI elements are created for the current streaming session.
-        if (state.AssistantContainer is not null &&
-            !MessagePanel.Children.Contains(state.AssistantContainer))
-        {
-            state.AssistantContainer = null;
-            state.AssistantBlock = null;
-            state.ThinkingSection = null;
-            state.ThinkingPresenter = null;
-            state.ToolCallBlocks.Clear();
-            state.HasContent = false;
-            state.HasThinking = false;
-        }
-
-        // The viewed agent decides how its own content is displayed — its mode may
-        // differ from the mode selected in the chat panel (ticket agents in particular
-        // run under whatever mode the ticket resolved to).
-        bool toolsEnabled = _viewedAgent is { } viewedAgent
-            ? viewedAgent.Mode.ToolsEnabled
-            : _activeMode?.ToolsEnabled == true;
-
-        switch (token.Type)
-        {
-            case AiStreamTokenType.Content:
-                state.ResponseBuilder.Append(token.Text);
-                state.ContentTokenCount++;
-
-                if (!state.HasContent)
-                {
-                    state.HasContent = true;
-                    (state.AssistantContainer, state.AssistantBlock) = CreateAssistantMessageBlock();
-                }
-
-                string displayedContent = GetVisibleAssistantContent(state.ResponseBuilder.ToString(), toolsEnabled);
-                RenderAssistantContent(state.AssistantBlock!, displayedContent);
-                UpdateStatsBar(state.ReasoningTokenCount + state.ContentTokenCount, state.Stopwatch);
-
-                if (IsMessageScrollerNearBottom())
-                {
-                    MessageScroller.ScrollToEnd();
-                }
-                break;
-
-            case AiStreamTokenType.Reasoning:
-                state.ReasoningBuilder.Append(token.Text);
-                state.ReasoningTokenCount++;
-
-                if (!state.HasThinking)
-                {
-                    state.HasThinking = true;
-                    if (state.AssistantContainer is null)
-                    {
-                        (state.AssistantContainer, state.AssistantBlock) = CreateAssistantMessageBlock();
-                    }
-
-                    (state.ThinkingSection, state.ThinkingPresenter) = CreateThinkingSection(
-                        state.AssistantContainer, state.AssistantBlock);
-                }
-
-                state.ThinkingPresenter!.Append(token.Text);
-                SetInlineSectionHeaderNoPinnedUpdate(
-                    state.ThinkingSection!,
-                    $"Thinking ({state.ReasoningTokenCount:N0} tokens)...");
-                UpdateStreamingContentPreview(state.ThinkingSection!, state.ReasoningBuilder.ToString());
-                UpdateStatsBar(state.ReasoningTokenCount + state.ContentTokenCount, state.Stopwatch);
-
-                if (IsMessageScrollerNearBottom())
-                {
-                    MessageScroller.ScrollToEnd();
-                }
-                break;
-
-            case AiStreamTokenType.ToolCall:
-                if (token.ToolCall is null)
-                {
-                    break;
-                }
-
-                AiStreamToolCall toolCall = token.ToolCall;
-
-                if (!state.ToolCallBlocks.TryGetValue(toolCall.Index, out ToolCallSectionVisual? block))
-                {
-                    if (state.AssistantContainer is null)
-                    {
-                        (state.AssistantContainer, state.AssistantBlock) = CreateAssistantMessageBlock();
-                    }
-
-                    block = CreateToolCallBlock(
-                        toolCall.FunctionName,
-                        toolCall.ArgumentsJson,
-                        state.AssistantContainer,
-                        state.AssistantBlock);
-                    state.ToolCallBlocks[toolCall.Index] = block;
-                }
-                else
-                {
-                    UpdateToolCallBlock(block, toolCall.FunctionName, toolCall.ArgumentsJson);
-                }
-
-                if (IsMessageScrollerNearBottom())
-                {
-                    MessageScroller.ScrollToEnd();
-                }
-                break;
-        }
-    }
-
-    /// <summary>
-    /// Enables or disables the chat input controls.
-    /// When disabled (e.g. viewing a completed sub-agent), the user cannot
-    /// send new messages but can still scroll through the conversation.
-    /// </summary>
     private void SetInputEnabled(bool enabled)
     {
         InputBox.IsEnabled = enabled;
@@ -3491,63 +2629,15 @@ public partial class AiChatPanel : UserControl
         }
     }
 
-    /// <summary>
-    /// Handler for the "◀ Back" button shown when viewing a sub-agent.
-    /// Returns the chat panel to the normal conversation view.
-    /// </summary>
     private void BackToChatButton_Click(object sender, RoutedEventArgs e)
     {
-        SwitchToNormalView();
     }
 
-    private void AgentOrchestratorButton_Click(object sender, RoutedEventArgs e)
-    {
-        AgentOrchestratorRequested?.Invoke();
-    }
 
-    internal void SelectAgentFromOrchestrator(Services.Ai.Agents.IAgent agent)
-    {
-        ArgumentNullException.ThrowIfNull(agent);
-        if (agent.Role == Services.Ai.Agents.AgentRole.Root)
-        {
-            SwitchToNormalView();
-            return;
-        }
 
-        SwitchToAgentView(agent);
-    }
 
-    /// <summary>
-    /// Removes all sub-agents from the orchestrator, keeping the root agent
-    /// if one exists. Called when clearing the conversation or starting a new one.
-    /// </summary>
-    private void RemoveAllSubAgents()
-    {
-        if (_agentOrchestrator is null)
-        {
-            return;
-        }
 
-        SnapshotSubAgentConversations();
-        if (GeneralSettingsManager.LoadSaveAiConversations() &&
-            !string.IsNullOrWhiteSpace(_loadedConversationProjectKey) &&
-            string.Equals(_loadedConversationProjectKey, _projectConversationKeyProvider?.Invoke(), StringComparison.OrdinalIgnoreCase))
-        {
-            SavePersistedConversation();
-        }
 
-        IReadOnlyCollection<Services.Ai.Agents.IAgent> allAgents = _agentOrchestrator.GetAllAgents();
-
-        foreach (Services.Ai.Agents.IAgent agent in allAgents)
-        {
-            if (agent.Role is Services.Ai.Agents.AgentRole.Root or Services.Ai.Agents.AgentRole.Ticket)
-            {
-                continue;
-            }
-
-            _agentOrchestrator.RemoveAgent(agent.Id);
-        }
-    }
 
     private void ConversationBrowserList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -3563,10 +2653,6 @@ public partial class AiChatPanel : UserControl
             return;
         }
 
-        // Remove sub-agents from the old conversation and reset view
-        RemoveAllSubAgents();
-        SwitchToNormalView();
-
         _activeConversation = selectedConversation;
         _conversationState.ActiveConversationId = selectedConversation.Id;
         RestoreConversationMode(selectedConversation);
@@ -3577,60 +2663,7 @@ public partial class AiChatPanel : UserControl
         RefreshToolsCheckboxPanel();
     }
 
-    private void SnapshotSubAgentConversations()
-    {
-        if (_agentOrchestrator is null || _activeConversation is null)
-        {
-            return;
-        }
 
-        IReadOnlyCollection<IAgent> agents = _agentOrchestrator.GetAllAgents();
-        HashSet<string> subAgentIds = agents
-            .Where(agent => agent.Role == AgentRole.SubAgent)
-            .Select(agent => agent.Id)
-            .ToHashSet(StringComparer.Ordinal);
-        foreach (IAgent agent in agents)
-        {
-            if (agent.Role is AgentRole.Root or AgentRole.Ticket)
-            {
-                continue;
-            }
-
-            AiConversation? snapshot = _conversationState.Conversations
-                .FirstOrDefault(conversation => conversation.AgentId == agent.Id);
-            if (snapshot is null)
-            {
-                snapshot = new AiConversation
-                {
-                    Id = agent.Id,
-                    Title = agent.DisplayName,
-                    AgentId = agent.Id,
-                    ParentConversationId = agent.ParentId is not null && subAgentIds.Contains(agent.ParentId)
-                        ? agent.ParentId : _activeConversation.Id,
-                    ModeId = agent.Mode.Id,
-                    SystemPrompt = agent.SystemPrompt,
-                    CurrentProviderId = agent.Provider.ProviderId,
-                    CurrentProviderLabel = _providerRegistry?.GetSettings(agent.Provider)?.Label,
-                    CurrentModelId = agent.Model
-                };
-                _conversationState.Conversations.Add(snapshot);
-            }
-
-            IReadOnlyList<AiChatMessage> messages = agent.Messages;
-            if (snapshot.Messages.Count != messages.Count)
-            {
-                snapshot.Messages.Clear();
-                snapshot.Messages.AddRange(messages);
-                TouchConversation(snapshot);
-            }
-
-            if (!snapshot.ModelUses.Any(use => use.ProviderId == agent.Provider.ProviderId && use.ModelId == agent.Model))
-            {
-                snapshot.ModelUses.Add(new AiConversationModelUse(agent.Provider.ProviderId, agent.Provider.DisplayName,
-                    agent.Model, _providerRegistry?.GetSettings(agent.Provider)?.Label));
-            }
-        }
-    }
 
     private void RestoreConversationMode(AiConversation conversation)
     {
@@ -4218,11 +3251,7 @@ public partial class AiChatPanel : UserControl
 
     private void RenderActiveConversation()
     {
-        // Guard: if viewing a sub-agent, don't overwrite with conversation content
-        if (_viewingAgentId is not null)
-        {
-            return;
-        }
+
 
         AiConversation conversation = EnsureActiveConversation();
         CancelStreaming();
@@ -4250,10 +3279,6 @@ public partial class AiChatPanel : UserControl
     private void ClearButton_Click(object sender, RoutedEventArgs e)
     {
         CancelStreaming();
-
-        // Remove all sub-agents (keep root if it exists)
-        RemoveAllSubAgents();
-        SwitchToNormalView();
 
         AiConversation conversation = EnsureActiveConversation();
         conversation.Messages.Clear();
@@ -4393,7 +3418,6 @@ public partial class AiChatPanel : UserControl
         CaptureConversationProvider(EnsureActiveConversation());
         SavePersistedConversation();
         UpdateModelPickerButtonText();
-        SyncRootAgentConfig();
 
         if (_provider is not null && _providerRegistry is not null)
         {
@@ -4722,15 +3746,6 @@ public partial class AiChatPanel : UserControl
 
     // ── Copy-to-clipboard context menus ────────────────────────────
 
-    /// <summary>
-    /// Populates the mode selector's context menu when it opens. When the user
-    /// right-clicks an item in the dropdown, the copy targets that item; when the
-    /// parent ComboBox is right-clicked (dropdown closed), the current selection
-    /// is targeted. Preset items copy the preset's mode ID (<c>preset:&lt;guid&gt;</c>),
-    /// built-in mode items copy the mode ID — both are accepted by the spawn_agent
-    /// tool's legacy <c>mode</c> fallback. Subagent presets are referenced by name
-    /// through the spawn_agent <c>preset</c> parameter instead.
-    /// </summary>
     private void ModeSelector_ContextMenuOpening(object sender, ContextMenuEventArgs e)
     {
         ModeDropdownItem? item = FindVisualParent<ComboBoxItem>(e.OriginalSource as DependencyObject)?.DataContext as ModeDropdownItem;
@@ -4747,13 +3762,13 @@ public partial class AiChatPanel : UserControl
         if (item is ModeDropdownPresetItem)
         {
             ModeCopyMenuItem.Header = "Copy preset";
-            ModeCopyMenuItem.ToolTip = "Copy the preset mode ID (e.g. preset:1a2b3c) — accepted by the spawn_agent tool's legacy 'mode' fallback. Subagent presets are referenced by name via the 'preset' parameter instead.";
+            ModeCopyMenuItem.ToolTip = "Copy the preset mode ID";
             ModeCopyMenuItem.IsEnabled = true;
         }
         else if (item is ModeDropdownModeItem)
         {
             ModeCopyMenuItem.Header = "Copy mode";
-            ModeCopyMenuItem.ToolTip = "Copy the mode ID — accepted by the spawn_agent tool's legacy 'mode' fallback. Prefer the 'preset' parameter with a subagent preset name.";
+            ModeCopyMenuItem.ToolTip = "Copy the mode ID";
             ModeCopyMenuItem.IsEnabled = true;
         }
         else
@@ -4840,12 +3855,6 @@ public partial class AiChatPanel : UserControl
         CopyToClipboard(BuildCombinedModelAndProvider(_copyProvider.DisplayName, _copyModel));
     }
 
-    /// <summary>
-    /// Builds the combined "providerLabel/model" reference (e.g. "My OpenAI Key/gpt-4o")
-    /// that the spawn_agent subagent tool accepts in its <c>model</c> parameter.
-    /// <paramref name="providerLabel"/> is the user-created label of the configured
-    /// provider from the AI settings (the provider's <see cref="IAiProvider.DisplayName"/>).
-    /// </summary>
     internal static string BuildCombinedModelAndProvider(string providerLabel, string model)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(providerLabel);
@@ -4916,7 +3925,6 @@ public partial class AiChatPanel : UserControl
             AppendSystemMessage($"Switched to {mode.DisplayName} mode.");
             RefreshToolsCheckboxPanel();
             RefreshContextWindowDisplay();
-            SyncRootAgentConfig();
         }
         else if (ModeSelector.SelectedItem is ModeDropdownPresetItem presetItem)
         {
@@ -4925,7 +3933,6 @@ public partial class AiChatPanel : UserControl
             AppendSystemMessage($"Switched to preset \"{presetItem.Preset.Name}\" mode.");
             RefreshToolsCheckboxPanel();
             RefreshContextWindowDisplay();
-            SyncRootAgentConfig();
         }
         else if (ModeSelector.SelectedItem is ModeDropdownActionItem actionItem)
         {
@@ -4986,11 +3993,7 @@ public partial class AiChatPanel : UserControl
 
     private async Task SendMessageAsync()
     {
-        // Guard: prevent sending messages while viewing a sub-agent's conversation
-        if (_viewingAgentId is not null)
-        {
-            return;
-        }
+
 
         string? text = InputBox.Text?.Trim();
         if (string.IsNullOrEmpty(text))
@@ -5141,7 +4144,6 @@ public partial class AiChatPanel : UserControl
                 Dictionary<int, AiStreamToolCall> streamedToolCalls = new();
                 Dictionary<int, ToolCallSectionVisual> toolCallBlocks = new();
                 Dictionary<int, RawTranscriptSection> rawToolCallBlocks = new();
-                Dictionary<int, SpawnAgentInlineContext> spawnSections = new();
 
                 // UI element creation must happen on the dispatcher thread.
                 // After the first iteration, we may be on a thread-pool thread
@@ -5250,8 +4252,7 @@ public partial class AiChatPanel : UserControl
 
                         bool isFirstBlockForIndex = rawTextMode
                             ? !rawToolCallBlocks.ContainsKey(toolCall.Index)
-                            : !toolCallBlocks.ContainsKey(toolCall.Index)
-                                && !spawnSections.ContainsKey(toolCall.Index);
+                            : !toolCallBlocks.ContainsKey(toolCall.Index);
 
                         if (isFirstBlockForIndex)
                         {
@@ -5267,27 +4268,6 @@ public partial class AiChatPanel : UserControl
                                         assistantBlock);
                                     rawBlock.UpdateCumulative(toolCall.ArgumentsJson);
                                     rawToolCallBlocks[toolCall.Index] = rawBlock;
-                                    return;
-                                }
-
-                                // Create a spawn_agent section immediately during streaming
-                                // so the user sees the tool call being built, just like
-                                // regular tool calls. The section transitions to showing
-                                // the sub-agent's live conversation once execution starts.
-                                if (string.Equals(toolCall.FunctionName, "spawn_agent", StringComparison.Ordinal))
-                                {
-                                    string headerText = FormatToolCallHeader(toolCall.FunctionName, toolCall.ArgumentsJson);
-                                    SpawnAgentInlineContext ctx = CreateSpawnAgentSection(
-                                        headerText, "agent", assistantContainer, assistantBlock);
-
-                                    // Show the streaming arguments in the content area
-                                    string formattedArgs = FormatToolCallBody("spawn_agent", toolCall.ArgumentsJson);
-                                    if (!string.IsNullOrWhiteSpace(formattedArgs))
-                                    {
-                                        ctx.ResponsePresenter.ReplaceAll(formattedArgs);
-                                    }
-
-                                    spawnSections[toolCall.Index] = ctx;
                                     return;
                                 }
 
@@ -5321,24 +4301,6 @@ public partial class AiChatPanel : UserControl
                                     return;
                                 }
 
-                                // Update spawn_agent section header and arguments during streaming
-                                if (spawnSections.TryGetValue(toolCall.Index, out SpawnAgentInlineContext? spawnCtx))
-                                {
-                                    spawnCtx.Section.HeaderText.Text = FormatToolCallHeader(
-                                        toolCall.FunctionName, toolCall.ArgumentsJson);
-                                    string formattedArgs = FormatToolCallBody("spawn_agent", toolCall.ArgumentsJson);
-                                    if (!string.IsNullOrWhiteSpace(formattedArgs))
-                                    {
-                                        spawnCtx.ResponsePresenter.ReplaceAll(formattedArgs);
-                                    }
-
-                                    if (shouldStickToBottom)
-                                    {
-                                        MessageScroller.ScrollToEnd();
-                                    }
-
-                                    return;
-                                }
 
                                 if (!toolCallBlocks.TryGetValue(toolCall.Index, out ToolCallSectionVisual? block))
                                 {
@@ -5668,7 +4630,6 @@ public partial class AiChatPanel : UserControl
 
                             ToolCallSectionVisual? toolCallBlock = null;
                             CancellationTokenSource? toolCts = null;
-                            SpawnAgentInlineContext? spawnContext = null;
 
                             if (rawTextMode)
                             {
@@ -5688,65 +4649,7 @@ public partial class AiChatPanel : UserControl
 
                                 rawBlock.FinalizeContent(rawToolCallJson, prettyPrintJson: true);
                             }
-                            // Use the spawn_agent section created during streaming (if any),
                             // or create one fresh. Update the header with the display name.
-                            else if (string.Equals(toolCall.FunctionName, "spawn_agent", StringComparison.Ordinal))
-                            {
-                                // Remove any regular tool-call block that may have leaked
-                                if (toolCallBlocks.Remove(toolCall.Index, out ToolCallSectionVisual? existingBlock))
-                                {
-                                    RemoveInlineSection(existingBlock.Section);
-                                }
-
-                                string spawnDisplayName = "agent";
-                                try
-                                {
-                                    using JsonDocument? parseDoc = string.IsNullOrWhiteSpace(toolCall.ArgumentsJson)
-                                        ? null
-                                        : JsonDocument.Parse(toolCall.ArgumentsJson);
-                                    if (parseDoc is not null &&
-                                        parseDoc.RootElement.TryGetProperty("displayName", out JsonElement nameEl) &&
-                                        nameEl.ValueKind == JsonValueKind.String)
-                                    {
-                                        spawnDisplayName = nameEl.GetString() ?? "agent";
-                                    }
-                                    else if (parseDoc is not null &&
-                                        parseDoc.RootElement.TryGetProperty("task", out JsonElement taskEl) &&
-                                        taskEl.ValueKind == JsonValueKind.String)
-                                    {
-                                        string? taskPreview = taskEl.GetString();
-                                        if (!string.IsNullOrWhiteSpace(taskPreview))
-                                        {
-                                            spawnDisplayName = taskPreview.Length <= 40
-                                                ? taskPreview
-                                                : taskPreview[..39] + "…";
-                                        }
-                                    }
-                                }
-                                catch { }
-
-                                // Reuse the section created during streaming, or create fresh
-                                if (spawnSections.TryGetValue(toolCall.Index, out SpawnAgentInlineContext? existingCtx))
-                                {
-                                    spawnContext = existingCtx;
-                                    spawnContext.DisplayName = spawnDisplayName;
-                                    SetInlineSectionHeader(spawnContext.Section, $"Sub-agent: {spawnDisplayName}");
-                                    // Clear the streaming arguments from the content area so
-                                    // the sub-agent's response can replace them
-                                    spawnContext.ResponsePresenter.ReplaceAll(string.Empty);
-                                }
-                                else
-                                {
-                                    spawnContext = CreateSpawnAgentSection(
-                                        FormatToolCallHeader(toolCall.FunctionName, toolCall.ArgumentsJson),
-                                        spawnDisplayName,
-                                        assistantContainer,
-                                        assistantBlock);
-                                }
-
-                                // Set up per-tool cancellation
-                                toolCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                            }
                             else
                             {
                                 if (!toolCallBlocks.TryGetValue(toolCall.Index, out toolCallBlock))
@@ -5792,8 +4695,7 @@ public partial class AiChatPanel : UserControl
                                 toolCts,
                                 rawTextMode
                                     ? rawToolCallBlocks.GetValueOrDefault(toolCall.Index)
-                                    : null,
-                                spawnContext));
+                                    : null));
                         }
                     });
 
@@ -5836,11 +4738,6 @@ public partial class AiChatPanel : UserControl
                                     assistantBlock);
                                 resultSection.FinalizeContent(
                                     result.Success ? result.Output : result.Error ?? "Unknown error");
-                            }
-                            else if (item.SpawnContext is not null)
-                            {
-                                // Finalize the inline spawn section with completion status
-                                FinalizeSpawnAgentSection(item.SpawnContext, result.Success);
                             }
                             else if (item.ToolCallBlock is not null)
                             {
@@ -5952,23 +4849,17 @@ public partial class AiChatPanel : UserControl
             await Dispatcher.InvokeAsync(() =>
             {
                 _isStreaming = false;
+                SendButton.Content = "Send";
+                SendButton.IsEnabled = true;
+                SendButton.Click -= StopButton_Click;
+                SendButton.Click += SendButton_Click;
 
-                // Only restore the Send button and update stats if the user isn't
-                // viewing a sub-agent. If they are, keep the "◀ Back" button,
-                // disabled input, and the agent-specific stats bar.
-                if (_viewingAgentId is null)
-                {
-                    SendButton.Content = "Send";
-                    SendButton.IsEnabled = true;
-                    SendButton.Click -= StopButton_Click;
-                    SendButton.Click += SendButton_Click;
+                UpdateStatsBarFinal(reasoningTokenCount, contentTokenCount, streamStopwatch);
+                RefreshContextWindowDisplay();
 
-                    UpdateStatsBarFinal(reasoningTokenCount, contentTokenCount, streamStopwatch);
-                    RefreshContextWindowDisplay();
+                // Raw entries finalize in place. Rebuilding here used to replace the
+                // ordered live transcript with request JSON and made the UI jump.
 
-                    // Raw entries finalize in place. Rebuilding here used to replace the
-                    // ordered live transcript with request JSON and made the UI jump.
-                }
             });
         }
     }
@@ -6010,268 +4901,9 @@ public partial class AiChatPanel : UserControl
         return "…" + flat[^maxLength..];
     }
 
-    private async Task<ToolCallResult> ExecuteSpawnAgentViaOrchestratorAsync(
-        string argumentsJson,
-        CancellationToken cancellationToken,
-        SpawnAgentInlineContext? spawnContext = null)
-    {
-        if (_agentOrchestrator is null)
-        {
-            return ToolCallResult.Fail("The multi-agent orchestrator is not initialized.");
-        }
 
-        // The root agent is created eagerly by MainWindow.EnsureRootAgent().
-        // If it doesn't exist, something went wrong during initialization.
-        if (_agentOrchestrator.RootAgent is null)
-        {
-            return ToolCallResult.Fail("Root agent not initialized. Ensure an AI provider is configured.");
-        }
 
-        // Parse arguments to get the task
-        string? task = null;
 
-        try
-        {
-            using JsonDocument? argumentsDocument = string.IsNullOrWhiteSpace(argumentsJson)
-                ? null
-                : AgentToolArgumentsParser.Parse("spawn_agent", argumentsJson);
-
-            if (argumentsDocument is not null &&
-                argumentsDocument.RootElement.TryGetProperty("task", out JsonElement taskElement) &&
-                taskElement.ValueKind == JsonValueKind.String)
-            {
-                task = taskElement.GetString();
-            }
-        }
-        catch (Exception ex)
-        {
-            return ToolCallResult.Fail($"Failed to parse spawn_agent arguments: {ex.Message}");
-        }
-
-        if (string.IsNullOrWhiteSpace(task))
-        {
-            return ToolCallResult.Fail("The 'task' parameter is required for spawn_agent.");
-        }
-
-        return await ExecuteSpawnAgentInternalAsync(task, argumentsJson, cancellationToken, spawnContext)
-            .ConfigureAwait(false);
-    }
-
-    /// <summary>
-    /// Directly spawns and runs a sub-agent via the orchestrator.
-    /// </summary>
-    private async Task<ToolCallResult> ExecuteSpawnAgentInternalAsync(
-        string task,
-        string argumentsJson,
-        CancellationToken cancellationToken,
-        SpawnAgentInlineContext? spawnContext = null)
-    {
-        if (_agentOrchestrator is null || _agentOrchestrator.RootAgent is null)
-        {
-            return ToolCallResult.Fail("The multi-agent orchestrator is not ready.");
-        }
-
-        IAgent rootAgent = _agentOrchestrator.RootAgent;
-
-        // Parse optional parameters
-        string? displayName = null;
-        string? providerId = null;
-        string? modelOverride = null;
-        string? presetName = null;
-        string? modeId = null;
-        string? systemPrompt = null;
-        int maxIterations = 50;
-
-        try
-        {
-            using JsonDocument? document = string.IsNullOrWhiteSpace(argumentsJson)
-                ? null
-                : AgentToolArgumentsParser.Parse("spawn_agent", argumentsJson);
-
-            if (document is not null)
-            {
-                JsonElement root = document.RootElement;
-                if (root.TryGetProperty("displayName", out JsonElement nameEl) && nameEl.ValueKind == JsonValueKind.String)
-                    displayName = nameEl.GetString();
-                if (root.TryGetProperty("provider", out JsonElement provEl) && provEl.ValueKind == JsonValueKind.String)
-                    providerId = provEl.GetString();
-                if (root.TryGetProperty("model", out JsonElement modelEl) && modelEl.ValueKind == JsonValueKind.String)
-                    modelOverride = modelEl.GetString();
-                if (root.TryGetProperty("preset", out JsonElement presetEl) && presetEl.ValueKind == JsonValueKind.String)
-                    presetName = presetEl.GetString();
-                if (root.TryGetProperty("mode", out JsonElement modeEl) && modeEl.ValueKind == JsonValueKind.String)
-                    modeId = modeEl.GetString();
-                if (root.TryGetProperty("systemPrompt", out JsonElement promptEl) && promptEl.ValueKind == JsonValueKind.String)
-                    systemPrompt = promptEl.GetString();
-                if (root.TryGetProperty("maxIterations", out JsonElement iterEl) && iterEl.ValueKind == JsonValueKind.Number)
-                    maxIterations = Math.Clamp(iterEl.GetInt32(), 1, 200);
-            }
-        }
-        catch
-        {
-            // Use defaults if parsing fails
-        }
-
-        // Resolve provider
-        IAiProvider? provider = rootAgent.Provider;
-        if (!string.IsNullOrWhiteSpace(providerId) && _providerRegistry is not null)
-        {
-            IAiProvider? found = _providerRegistry.Providers
-                .FirstOrDefault(p => string.Equals(p.ProviderId, providerId, StringComparison.OrdinalIgnoreCase));
-            if (found is not null)
-            {
-                provider = found;
-            }
-        }
-
-        // Resolve the root preset's spawn_agent backend options so a per-agent
-        // allow-list of spawnable subagent presets is enforced at execution time.
-        // Null means unrestricted (all subagent presets may be spawned).
-        AiPreset? parentPreset = (rootAgent.Mode as PresetMode)?.Preset;
-        HashSet<string>? allowedPresets = SpawnAgentTool.GetAllowedSubagentPresets(parentPreset);
-
-        // Resolve mode. The 'preset' parameter accepts the name of a preset marked
-        // as a subagent (see the spawn_agent tool description). Falls back to the
-        // parent's mode when omitted. The legacy 'mode' parameter (built-in mode
-        // IDs) is still honored for backward compatibility.
-        IAiChatMode? mode = rootAgent.Mode;
-        if (!string.IsNullOrWhiteSpace(presetName))
-        {
-            if (allowedPresets is not null && !allowedPresets.Contains(presetName))
-            {
-                string allowedText = allowedPresets.Count == 0
-                    ? "(none — spawning sub-agents is disabled for this agent)"
-                    : string.Join(", ", allowedPresets);
-                return ToolCallResult.Fail(
-                    $"Subagent preset '{presetName}' is not allowed for this agent. " +
-                    $"Allowed subagent presets: {allowedText}.");
-            }
-
-            IReadOnlyList<AiPreset> subagentPresets = AiPresetManager.LoadSubagentPresets();
-            AiPreset? preset = subagentPresets.FirstOrDefault(p =>
-                string.Equals(p.Name, presetName, StringComparison.OrdinalIgnoreCase));
-
-            if (preset is not null)
-            {
-                mode = new PresetMode(preset, _toolRegistry ?? new AgentToolRegistry());
-            }
-            else if (subagentPresets.Count == 0)
-            {
-                return ToolCallResult.Fail(
-                    $"Unknown subagent preset '{presetName}': no subagent presets are configured. " +
-                    "Open the Preset Editor and check \"Set as subagent\" on a preset to make it available.");
-            }
-            else
-            {
-                return ToolCallResult.Fail(
-                    $"Unknown subagent preset '{presetName}'. Available subagent presets: " +
-                    string.Join(", ", subagentPresets.Select(p => p.Name)) + ".");
-            }
-        }
-        else if (!string.IsNullOrWhiteSpace(modeId) && _modeRegistry is not null)
-        {
-            IAiChatMode? found = _modeRegistry.Get(modeId);
-            if (found is not null)
-            {
-                mode = found;
-            }
-        }
-
-        string effectiveModel = modelOverride ?? rootAgent.Model;
-        string effectiveDisplayName = !string.IsNullOrWhiteSpace(displayName)
-            ? displayName
-            : $"Sub-agent for: {Truncate(task, 60)}";
-
-        IAgent? subAgent = null;
-
-        try
-        {
-            subAgent = _agentOrchestrator.SpawnSubAgent(
-                rootAgent.Id,
-                effectiveDisplayName,
-                provider,
-                effectiveModel,
-                mode,
-                systemPrompt);
-
-            // Wire up the inline rendering callbacks so the sub-agent's progress
-            // appears inside the spawn_agent tool section in the main chat.
-            //
-            // The agent *session* view (when the user switches the panel to this
-            // sub-agent) is driven separately by the agent's Activity/TokenStreamed
-            // events, subscribed in SwitchToAgentView. That path covers every agent,
-            // including ones this panel did not dispatch, so it must not be duplicated
-            // here — doing both would render each token twice.
-            if (spawnContext is not null && subAgent is Services.Ai.Agents.Agent agentImpl)
-            {
-                // The callbacks are invoked on background threads, so UI updates
-                // must be dispatched to the main thread.
-                System.Windows.Threading.Dispatcher dispatcher = Dispatcher;
-                SpawnAgentInlineContext capturedSpawnContext = spawnContext;
-
-                agentImpl.IterationCallback = async (_, _) =>
-                {
-                    // Reset the inline spawn section for the new iteration
-                    // (finalize previous thinking/tool-call headers, clear builders)
-                    await dispatcher.InvokeAsync(() => BeginSpawnAgentIteration(capturedSpawnContext));
-                };
-
-                agentImpl.TokenCallback = (_, token) =>
-                {
-                    dispatcher.BeginInvoke(() => HandleSpawnAgentInlineToken(capturedSpawnContext, token));
-                    return Task.CompletedTask;
-                };
-            }
-
-            JsonElement toolsDef = subAgent.Mode.ToolsEnabled && _toolRegistry is not null
-                ? _toolRegistry.SerializeToolDefinitions(subAgent.Mode.AllowedTools, (subAgent.Mode as PresetMode)?.Preset)
-                : default;
-
-            AgentRunResult result = await subAgent.RunAsync(
-                task,
-                toolsDef,
-                _toolRegistry ?? new AgentToolRegistry(),
-                _agentOrchestrator.FileLockManager,
-                _agentOrchestrator,
-                maxIterations,
-                cancellationToken).ConfigureAwait(false);
-
-            // The agent session view's final render is driven by the agent's
-            // RunCompleted activity notification, so no refresh is needed here.
-
-            // Report back to parent
-            rootAgent.ReceiveChildResult(subAgent.Id, result);
-
-            // Release file locks so other agents can edit the same files.
-            // The agent remains in the tree so the user can inspect its
-            // conversation via the agent session dropdown.
-            _agentOrchestrator.FileLockManager.ReleaseAll(subAgent.Id);
-
-            return result.Success
-                ? ToolCallResult.Ok($"Sub-agent completed: {result.Summary}")
-                : ToolCallResult.Fail($"Sub-agent failed: {result.Summary}");
-        }
-        catch (OperationCanceledException)
-        {
-            if (subAgent is not null)
-            {
-                _agentOrchestrator.FileLockManager.ReleaseAll(subAgent.Id);
-            }
-
-            // The partial result is rendered by the agent's RunCompleted notification,
-            // which the run loop raises on the cancellation path too.
-            return ToolCallResult.Fail("Sub-agent execution was cancelled.");
-        }
-        catch (Exception ex)
-        {
-            if (subAgent is not null)
-            {
-                _agentOrchestrator.FileLockManager.ReleaseAll(subAgent.Id);
-            }
-
-            return ToolCallResult.Fail($"Sub-agent execution error: {ex.Message}");
-        }
-    }
 
     /// <summary>
     /// Holds the per-tool metadata and UI state needed to execute a tool call
@@ -6283,8 +4915,7 @@ public partial class AiChatPanel : UserControl
         int index,
         ToolCallSectionVisual? toolCallBlock,
         CancellationTokenSource? toolCancellation,
-        RawTranscriptSection? rawTranscriptSection,
-        SpawnAgentInlineContext? spawnContext)
+        RawTranscriptSection? rawTranscriptSection)
     {
         public AiStreamToolCall ToolCall { get; } = toolCall;
         public string ToolCallId { get; } = toolCallId;
@@ -6292,7 +4923,6 @@ public partial class AiChatPanel : UserControl
         public ToolCallSectionVisual? ToolCallBlock { get; } = toolCallBlock;
         public CancellationTokenSource? ToolCancellation { get; } = toolCancellation;
         public RawTranscriptSection? RawTranscriptSection { get; } = rawTranscriptSection;
-        public SpawnAgentInlineContext? SpawnContext { get; } = spawnContext;
     }
 
     /// <summary>
@@ -6300,40 +4930,7 @@ public partial class AiChatPanel : UserControl
     /// </summary>
     private sealed record ToolExecutionResult(int Index, ToolCallResult Result);
 
-    /// <summary>
-    /// Holds the inline streaming state for a spawn_agent tool call so the
-    /// sub-agent's conversation is rendered directly inside the tool section
-    /// rather than just showing a summary result. The section uses a subtle
-    /// gray background to visually distinguish sub-agent sections from
-    /// regular tool call sections.
-    /// </summary>
-    private sealed class SpawnAgentInlineContext
-    {
-        public StreamSectionVisual Section { get; }
-        public ChunkedTextPresenter ResponsePresenter { get; }
-        public StringBuilder ResponseBuilder { get; } = new();
-        public StringBuilder ReasoningBuilder { get; } = new();
-        public StreamSectionVisual? ThinkingSection { get; set; }
-        public ChunkedTextPresenter? ThinkingPresenter { get; set; }
-        public string DisplayName { get; set; }
-        public int ReasoningTokenCount { get; set; }
-        public int ContentTokenCount { get; set; }
-        public bool HasContent { get; set; }
-        public bool HasThinking { get; set; }
 
-        /// <summary>Sub-agent tool-call sections keyed by their stream index.</summary>
-        public Dictionary<int, ToolCallSectionVisual> SubToolCallBlocks { get; } = new();
-
-        public SpawnAgentInlineContext(
-            StreamSectionVisual section,
-            ChunkedTextPresenter responsePresenter,
-            string displayName)
-        {
-            Section = section;
-            ResponsePresenter = responsePresenter;
-            DisplayName = displayName;
-        }
-    }
 
     /// <summary>
     /// Executes a single tool call and returns its result. Used by
@@ -6355,45 +4952,6 @@ public partial class AiChatPanel : UserControl
         {
             result = ToolCallResult.Fail($"Unknown or disallowed tool: {item.ToolCall.FunctionName}");
         }
-        else if (string.Equals(item.ToolCall.FunctionName, "spawn_agent", StringComparison.Ordinal) &&
-                 _agentOrchestrator is not null)
-        {
-            result = await ExecuteSpawnAgentViaOrchestratorAsync(
-                item.ToolCall.ArgumentsJson,
-                effectiveToolCt,
-                item.SpawnContext).ConfigureAwait(false);
-        }
-        else if (_agentOrchestrator is not null && GetRootAgentId() is string rootId)
-        {
-            try
-            {
-                using JsonDocument? argumentsDocument = string.IsNullOrWhiteSpace(item.ToolCall.ArgumentsJson)
-                    ? null
-                    : AgentToolArgumentsParser.Parse(item.ToolCall.FunctionName, item.ToolCall.ArgumentsJson);
-
-                JsonElement args = argumentsDocument is null
-                    ? default
-                    : argumentsDocument.RootElement;
-
-                result = await _agentOrchestrator.ExecuteToolAsync(
-                    rootId,
-                    item.ToolCall.FunctionName,
-                    args,
-                    effectiveToolCt).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException) when (globalCt.IsCancellationRequested)
-            {
-                throw;
-            }
-            catch (OperationCanceledException)
-            {
-                result = ToolCallResult.Fail("Tool execution was cancelled.");
-            }
-            catch (Exception ex)
-            {
-                result = ToolCallResult.Fail($"Tool execution error: {ex.Message}");
-            }
-        }
         else
         {
             try
@@ -6406,6 +4964,8 @@ public partial class AiChatPanel : UserControl
                     ? default
                     : argumentsDocument.RootElement;
 
+                using IDisposable toolScope = AgentToolContext.Push(
+                    AgentToolContext.Resolve(tool, (_activeMode as PresetMode)?.Preset));
                 result = await tool.ExecuteAsync(args, effectiveToolCt).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (globalCt.IsCancellationRequested)
@@ -7863,81 +6423,7 @@ public partial class AiChatPanel : UserControl
         return new ToolCallSectionVisual(section, argumentsPresenter, resultBlock, toolName, argumentsJson);
     }
 
-    /// <summary>
-    /// Creates a section for a spawn_agent tool call with a subtle gray
-    /// background and a content area that will stream the sub-agent's
-    /// conversation inline. Unlike a regular tool call block, this section
-    /// shows the sub-agent's live response text rather than a static result.
-    /// </summary>
-    private SpawnAgentInlineContext CreateSpawnAgentSection(
-        string headerText,
-        string displayName,
-        Panel hostPanel,
-        UIElement insertBefore)
-    {
-        // Use subtle gray tones distinct from the warm tool-call colors
-        Brush spawnHeaderBg = FindBrush("AiChatHeaderBackground");
-        Brush spawnContentBg = FindBrush("AiChatInputBackground");
-        Brush spawnForeground = FindBrush("AiChatForeground");
-        Brush spawnBorder = FindBrush("AiChatBorder");
-        Brush streamForeground = FindBrush("AiChatSecondaryForeground");
-        FontFamily monoFont = new("Cascadia Code, Consolas, Courier New");
 
-        StreamSectionVisual section = CreateInlineSection(
-            headerText,
-            spawnHeaderBg,
-            spawnContentBg,
-            spawnForeground,
-            spawnBorder,
-            hostPanel,
-            insertBefore,
-            streamingContentForeground: streamForeground,
-            stopButton: null);
-
-        // Give the spawn section a fixed viewing window so the sub-agent's
-        // streaming conversation doesn't take over the main chat vertically
-        const double spawnSectionMaxHeight = 260;
-        section.ContentBorder.MaxHeight = spawnSectionMaxHeight;
-
-        // Wrap the content panel in a ScrollViewer so overflow content can be
-        // scrolled when the sub-agent's response exceeds the fixed height
-        section.ContentBorder.Child = null;
-        ScrollViewer scrollViewer = new()
-        {
-            Content = section.ContentPanel,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
-        };
-        section.ContentBorder.Child = scrollViewer;
-
-        // Response block for streaming the sub-agent's reply text
-        TextBlock responsePlaceholder = new()
-        {
-            Text = "Starting sub-agent...",
-            TextWrapping = TextWrapping.Wrap,
-            Foreground = spawnForeground,
-            FontSize = 11,
-            FontFamily = monoFont
-        };
-
-        section.ContentPanel.Children.Add(responsePlaceholder);
-
-        ChunkedTextPresenter responsePresenter = new(
-            section.ContentPanel,
-            spawnForeground,
-            monoFont,
-            11,
-            insertBeforeElement: null);
-
-        // Replace the placeholder with the first chunk immediately
-        responsePlaceholder.Text = string.Empty;
-        responsePresenter.Append(string.Empty);
-
-        SetInlineSectionExpanded(section, isExpanded: true);
-        SetInlineSectionHeader(section, $"Sub-agent: {displayName}");
-
-        return new SpawnAgentInlineContext(section, responsePresenter, displayName);
-    }
 
     /// <summary>
     /// Updates a tool-call block while the call arguments are still streaming.
@@ -9078,65 +7564,5 @@ public partial class AiChatPanel : UserControl
         }
     }
 
-    /// <summary>
-    /// Display model for the agent session selector dropdown.
-    /// Wraps an <see cref="Services.Ai.Agents.IAgent"/> with UI-friendly
-    /// display properties.
-    /// </summary>
-    private sealed class AgentSessionItem
-    {
-        public Services.Ai.Agents.IAgent Agent { get; }
 
-        /// <summary>
-        /// Glyph indicating the agent's role: 👑 for Root, 🔧 for SubAgent.
-        /// </summary>
-        public string RoleGlyph => Agent.Role switch
-        {
-            Services.Ai.Agents.AgentRole.Root => "\U0001F451",    // 👑 crown
-            Services.Ai.Agents.AgentRole.SubAgent => "\U0001F527", // 🔧 wrench
-            _ => "\U0001F916"                                      // 🤖 robot fallback
-        };
-
-        /// <summary>
-        /// First line in the dropdown: display name with role badge.
-        /// </summary>
-        public string DisplayLabel
-        {
-            get
-            {
-                string roleLabel = Agent.Role switch
-                {
-                    Services.Ai.Agents.AgentRole.Root => "",
-                    Services.Ai.Agents.AgentRole.SubAgent => "[sub] ",
-                    _ => ""
-                };
-
-                return $"{roleLabel}{Agent.DisplayName}";
-            }
-        }
-
-        /// <summary>
-        /// Second line in the dropdown: model and provider info.
-        /// </summary>
-        public string Subtitle
-        {
-            get
-            {
-                string modelInfo = $"{Agent.Provider.DisplayName} · {Agent.Model}";
-                int messageCount = Agent.MessageCount;
-
-                if (Agent.ChildIds.Count > 0)
-                {
-                    return $"{modelInfo} · {messageCount} msgs · {Agent.ChildIds.Count} children";
-                }
-
-                return $"{modelInfo} · {messageCount} msgs";
-            }
-        }
-
-        public AgentSessionItem(Services.Ai.Agents.IAgent agent)
-        {
-            Agent = agent ?? throw new ArgumentNullException(nameof(agent));
-        }
-    }
 }
