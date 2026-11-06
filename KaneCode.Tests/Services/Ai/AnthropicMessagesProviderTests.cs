@@ -7,6 +7,35 @@ namespace KaneCode.Tests.Services.Ai;
 
 public sealed class AnthropicMessagesProviderTests
 {
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("medium", true)]
+    [InlineData("unsupported", false)]
+    public async Task WhenLlamaReportsReasoningLevelsThenDiscoveryAndRequestUseThoseLevels(string? effort, bool expectedEffort)
+    {
+        RecordingHttpMessageHandler handler = new(
+            """{"data":[{"id":"local-model"}]}""");
+        using HttpClient httpClient = new(handler);
+        AiProviderSettings settings = new()
+        {
+            Endpoint = "http://localhost:8080/v1/messages",
+            ReasoningEffort = effort
+        };
+        using AnthropicMessagesProvider provider = new(settings, httpClient);
+
+        await provider.GetAvailableModelsAsync();
+
+        Assert.Equal(new[] { "low", "medium", "xhigh" }, ReasoningLevels.Resolve(settings, "local-model"));
+        string body = provider.BuildRawRequestJson([new AiChatMessage(AiChatRole.User, "Hello")], "local-model", default, false);
+        using JsonDocument document = JsonDocument.Parse(body);
+        bool hasExtraParams = document.RootElement.TryGetProperty("extra_params", out JsonElement extraParams);
+        Assert.Equal(expectedEffort, hasExtraParams);
+        if (expectedEffort)
+        {
+            Assert.Equal(effort, extraParams.GetProperty("reasoning_effort").GetString());
+        }
+    }
+
     [Fact]
     public async Task WhenSendingRequestThenAnthropicHeadersAndMessagesEndpointAreUsed()
     {
@@ -346,6 +375,14 @@ public sealed class AnthropicMessagesProviderTests
             HttpRequestMessage request,
             CancellationToken cancellationToken)
         {
+            if (request.RequestUri?.AbsolutePath == "/props")
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("""{"chat_template_caps":{"reasoning_effort_levels":["low","medium","xhigh"]}}""")
+                };
+            }
+
             RequestUri = request.RequestUri;
             ApiKey = request.Headers.TryGetValues("x-api-key", out IEnumerable<string>? apiKeyValues)
                 ? apiKeyValues.Single()

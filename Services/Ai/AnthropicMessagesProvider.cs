@@ -84,6 +84,7 @@ internal sealed class AnthropicMessagesProvider : IAiProvider, IDisposable
 
             string responseBody = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
             _availableModels = ParseAvailableModelsResponse(responseBody, _settings.SelectedModel);
+            await ReasoningLevels.DiscoverLlamaAsync(_httpClient, _settings, _availableModels, cancellationToken).ConfigureAwait(false);
         }
         catch (HttpRequestException)
         {
@@ -249,6 +250,14 @@ internal sealed class AnthropicMessagesProvider : IAiProvider, IDisposable
                     ? settings.MaxOutputTokens.Value
                     : AiProviderSettings.DefaultMaxOutputTokens);
             writer.WriteBoolean("stream", streamResponse);
+
+            // llama-server merges extra_params into its converted chat completion request.
+            if (settings.ReasoningEffort is string effort && ReasoningLevels.Resolve(settings, model).Contains(effort))
+            {
+                writer.WriteStartObject("extra_params");
+                writer.WriteString("reasoning_effort", effort);
+                writer.WriteEndObject();
+            }
 
             string systemPrompt = BuildSystemPrompt(messages);
             if (!string.IsNullOrWhiteSpace(systemPrompt))

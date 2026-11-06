@@ -4557,7 +4557,7 @@ public partial class AiChatPanel : UserControl
     {
         if (ReasoningButton is not null)
         {
-            bool supportsReasoning = (_provider is V1ChatCompletionsProvider or V1CompletionsProvider) && ReasoningLevels.Resolve(_provider is null ? null : _providerRegistry?.GetSettings(_provider), _model).Length > 0;
+            bool supportsReasoning = (_provider is V1ChatCompletionsProvider or V1CompletionsProvider or AnthropicMessagesProvider) && ReasoningLevels.Resolve(_provider is null ? null : _providerRegistry?.GetSettings(_provider), _model).Length > 0;
             ReasoningButton.IsEnabled = supportsReasoning;
             ReasoningButton.Opacity = supportsReasoning ? 1.0 : 0.45;
             ReasoningButton.ToolTip = supportsReasoning
