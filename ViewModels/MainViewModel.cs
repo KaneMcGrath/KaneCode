@@ -60,7 +60,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable
     internal GitService GitService => _gitService;
     /// <summary>Exposes the Roslyn workspace service for agent tool registration.</summary>
     internal RoslynWorkspaceService RoslynService => _roslynService;
-    /// <summary>Exposes the theme manager for OptionsWindow creation.</summary>
+    /// <summary>Exposes the application theme manager.</summary>
     internal ThemeManager? ThemeManager { get; set; }
 
     /// <summary>
@@ -2270,11 +2270,10 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private void OpenOptions()
     {
-        var optionsWindow = new OptionsWindow(ThemeManager!)
+        if (Application.Current.MainWindow is MainWindow mainWindow)
         {
-            Owner = Application.Current.MainWindow
-        };
-        optionsWindow.ShowDialog();
+            mainWindow.ShowSettings();
+        }
     }
 
     private void ExitApplication()

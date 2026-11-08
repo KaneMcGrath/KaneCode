@@ -1,4 +1,4 @@
-﻿<Window x:Class="KaneCode.MainWindow"
+<Window x:Class="KaneCode.MainWindow"
 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
 xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
@@ -692,6 +692,10 @@ ResizeMode="CanResizeWithGrip">
                        Foreground="{DynamicResource StatusBarForeground}"
                        VerticalAlignment="Center" />
         </Border>
+
+        <ContentControl x:Name="SettingsHost" Grid.Row="1" Grid.RowSpan="2"
+                        Visibility="Collapsed" HorizontalContentAlignment="Stretch"
+                        VerticalContentAlignment="Stretch" />
 
     </Grid>
 </Window>

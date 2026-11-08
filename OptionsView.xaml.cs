@@ -1,4 +1,4 @@
-﻿using KaneCode.Services;
+using KaneCode.Services;
 using KaneCode.Services.Ai;
 
 using KaneCode.Theming;
@@ -13,9 +13,9 @@ using System.Windows.Input;
 namespace KaneCode;
 
 /// <summary>
-/// Options dialog with categorized settings pages (General, Appearance, Hotkeys, Provider Settings, AI Settings).
+/// Embedded settings view with categorized settings pages (General, Appearance, Hotkeys, Provider Settings, AI Settings).
 /// </summary>
-public partial class OptionsWindow : Window
+public partial class OptionsView : UserControl
 {
     internal const string ProviderSettingsCategoryName = "Provider Settings";
     internal const string AiSettingsCategoryName = "AI Settings";
@@ -27,19 +27,26 @@ public partial class OptionsWindow : Window
     private readonly ThemeManager _themeManager;
     private readonly ObservableCollection<string> _autoContextRules = [];
 
-    public OptionsWindow(ThemeManager themeManager, string? initialCategory = null)
+    public OptionsView(ThemeManager themeManager, string? initialCategory = null)
     {
         _themeManager = themeManager;
         _initialCategory = initialCategory;
         InitializeComponent();
         Loaded += OnLoaded;
-        Closed += OnClosed;
+        Unloaded += OnUnloaded;
     }
 
-    private void OnClosed(object? sender, EventArgs e)
+    public event EventHandler? CloseRequested;
+
+    private void BackToEditor_Click(object sender, RoutedEventArgs e)
+    {
+        CloseRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void OnUnloaded(object sender, RoutedEventArgs e)
     {
         // Save the updated default project folder
-        var newFolder = DefaultProjectFolderTextBox?.Text?.Trim();
+        string? newFolder = DefaultProjectFolderTextBox?.Text?.Trim();
         if (!string.IsNullOrWhiteSpace(newFolder))
         {
             GeneralSettingsManager.SaveDefaultProjectFolder(newFolder);
@@ -66,6 +73,11 @@ public partial class OptionsWindow : Window
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
+        if (!_isInitializing)
+        {
+            return;
+        }
+
         // Set the theme combo to match the current theme
         ThemeComboBox.ItemsSource = _themeManager.AvailableThemes;
         ThemeComboBox.SelectedItem = _themeManager.CurrentTheme;

@@ -59,6 +59,40 @@ public partial class MainWindow : Window
     private int _quickInfoSpanEnd = -1;
     private Popup? _renamePreviewPopup;
 
+    private IInputElement? _focusBeforeSettings;
+
+    public void ShowSettings()
+    {
+        if (SettingsHost.Content is OptionsView)
+        {
+            return;
+        }
+
+        _focusBeforeSettings = Keyboard.FocusedElement;
+        OptionsView settings = new(_themeManager);
+        settings.CloseRequested += (_, _) => CloseSettings();
+        DockManager.Visibility = Visibility.Hidden;
+        MainMenu.IsEnabled = false;
+        SettingsHost.Content = settings;
+        InputBindings.Clear();
+        SettingsHost.Visibility = Visibility.Visible;
+        settings.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
+    }
+
+    private void CloseSettings()
+    {
+        SettingsHost.Content = null;
+        SettingsHost.Visibility = Visibility.Collapsed;
+        DockManager.Visibility = Visibility.Visible;
+        MainMenu.IsEnabled = true;
+        ApplyHotkeyBindings();
+        if (_focusBeforeSettings is not null)
+        {
+            Keyboard.Focus(_focusBeforeSettings);
+            _focusBeforeSettings = null;
+        }
+    }
+
     public MainWindow()
     {
         InitializeComponent();
@@ -955,6 +989,11 @@ public partial class MainWindow : Window
 
     private void AddWindowBinding(HotkeyAction action, ICommand command)
     {
+        if (SettingsHost.Content is OptionsView)
+        {
+            return;
+        }
+
         var binding = HotkeyManager.Get(action);
         if (binding.Key == Key.None)
         {
