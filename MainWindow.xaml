@@ -44,7 +44,7 @@ ResizeMode="CanResizeWithGrip">
         <Grid Grid.Row="0">
             <StackPanel Margin="8,4" Orientation="Horizontal" HorizontalAlignment="Left">
                 <!-- Menu bar -->
-                <Menu x:Name="MainMenu" Style="{DynamicResource MetroMenu}" VerticalAlignment="Center"
+                <Menu x:Name="MainMenu" VerticalAlignment="Center"
                       WindowChrome.IsHitTestVisibleInChrome="True">
             <MenuItem Header="_File">
                 <MenuItem Header="_New" Command="{Binding NewFileCommand}" />
@@ -289,7 +289,7 @@ ResizeMode="CanResizeWithGrip">
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
                         WindowChrome.IsHitTestVisibleInChrome="True">
                 <!-- Theme selector (kept left of the system buttons) -->
-                <ComboBox x:Name="ThemeSelector"
+                <ComboBox x:Name="ThemeSelector" Foreground="{DynamicResource ControlForeground}" Background="{DynamicResource ControlBackground}"
                           Margin="0,0,12,0"
                           MinWidth="80"
                           VerticalAlignment="Center"

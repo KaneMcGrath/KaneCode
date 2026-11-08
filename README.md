@@ -104,8 +104,7 @@ KaneCode's AI agent supports OpenAI-compatible APIs, Anthropic-compatible Messag
 See [presentation authoring](docs/presentations.md) for tool examples and limits.
 
 ## UI & theming
-- Fully themed with **AvalonDock** (dockable tool windows)
-- Three built-in themes: **Dark**, **Light**, **Blue**
+- Theme system with **Dark**, **Light**, and **Blue** themes
 - Dockable panels: Project Explorer, Error List, Build Output, Git panels, AI Chat, AI Debug, Find References, Markdown Preview
 - Panels are recoverable from the **View** menu
 

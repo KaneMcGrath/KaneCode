@@ -14,7 +14,7 @@
         PreviewKeyDown="Window_PreviewKeyDown">
     <Window.Resources>
         <!-- Flat, theme-driven visual tokens for the preset editor.
-             Every brush resolves through the MLib theme (DarkBrushes/LightBrushes),
+             Every brush resolves through the application theme (DarkBrushes/LightBrushes),
              so the window follows the app's light/dark switch automatically. -->
 
         <Style x:Key="LinkButton" TargetType="Button">

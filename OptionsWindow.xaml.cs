@@ -46,12 +46,7 @@ public partial class OptionsWindow : Window
         }
 
         // Save the selected theme
-        string? selectedThemeName = ThemeComboBox.SelectedIndex switch
-        {
-            1 => "Light",
-            2 => "Blue",
-            _ => "Dark"
-        };
+        string selectedThemeName = _themeManager.CurrentTheme.DisplayName;
         GeneralSettingsManager.SaveThemeName(selectedThemeName);
 
         // Save auto-context rules
@@ -72,12 +67,8 @@ public partial class OptionsWindow : Window
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
         // Set the theme combo to match the current theme
-        ThemeComboBox.SelectedIndex = _themeManager.CurrentTheme.DisplayName switch
-        {
-            "Light" => 1,
-            "Blue" => 2,
-            _ => 0
-        };
+        ThemeComboBox.ItemsSource = _themeManager.AvailableThemes;
+        ThemeComboBox.SelectedItem = _themeManager.CurrentTheme;
 
         // Bind the hotkeys page to its view model
         HotkeysPageBorder.DataContext = _hotkeyViewModel;
@@ -207,12 +198,7 @@ public partial class OptionsWindow : Window
             return;
         }
 
-        var theme = ThemeComboBox.SelectedIndex switch
-        {
-            1 => _themeManager.AvailableThemes.FirstOrDefault(t => t.DisplayName == "Light"),
-            2 => _themeManager.AvailableThemes.FirstOrDefault(t => t.DisplayName == "Blue"),
-            _ => _themeManager.AvailableThemes.FirstOrDefault(t => t.DisplayName == "Dark")
-        };
+        ThemeOption? theme = ThemeComboBox.SelectedItem as ThemeOption;
 
         if (theme is not null)
         {

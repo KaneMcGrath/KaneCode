@@ -79,7 +79,7 @@ public partial class MainWindow : Window
         DockManager.Theme = _themeManager.CurrentTheme.AvalonDockTheme;
 
         // Notify ViewModel of theme changes so it can refresh the editor
-        _themeManager.ThemeChanged += _viewModel.OnThemeChanged;
+        _themeManager.ThemeChanged += OnApplicationThemeChanged;
         _viewModel.ThemeManager = _themeManager;
 
         Loaded += OnLoaded;
@@ -294,7 +294,7 @@ public partial class MainWindow : Window
         _viewModel.NuGetPackageHighlightRequested -= OnNuGetPackageHighlightRequested;
         CloseRenamePreviewPopup();
         HotkeyManager.BindingsChanged -= ApplyHotkeyBindings;
-        _themeManager.ThemeChanged -= _viewModel.OnThemeChanged;
+        _themeManager.ThemeChanged -= OnApplicationThemeChanged;
         CodeEditor.TextArea.TextView.MouseHover -= TextView_MouseHover;
         CodeEditor.TextArea.TextView.MouseHoverStopped -= TextView_MouseHoverStopped;
         CodeEditor.TextArea.TextView.ScrollOffsetChanged -= TextView_ScrollOffsetChanged;
@@ -2734,13 +2734,20 @@ public partial class MainWindow : Window
         public override string ToString() => $"{Info.Name} ({PrimaryShortName})";
     }
 
+    private void OnApplicationThemeChanged()
+    {
+        DockManager.Theme = _themeManager.CurrentTheme.AvalonDockTheme;
+        ThemeSelector.SelectedItem = _themeManager.CurrentTheme;
+        _viewModel.OnThemeChanged();
+    }
+
     private void OnThemeSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (ThemeSelector.SelectedItem is not ThemeOption selected)
             return;
 
         _themeManager.CurrentTheme = selected;
-        DockManager.Theme = selected.AvalonDockTheme;
+
     }
 
     private void OnMinimizeClick(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;

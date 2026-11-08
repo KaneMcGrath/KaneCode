@@ -60,7 +60,7 @@ internal partial class AiPresetEditorWindow : Window
     /// <summary>
     /// Resolves a theme brush by key. Accepts the editor's legacy "Brush.*" aliases
     /// and translates them to KaneCode theme keys so every lookup follows the
-    /// MLib dark/light theme. Unknown keys are looked up as-is.
+    /// application theme. Unknown keys are looked up as-is.
     /// </summary>
     private Brush Brush(string key) => (Brush)TryFindResource(TranslateBrushKey(key))!;
 

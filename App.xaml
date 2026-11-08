@@ -6,13 +6,10 @@
     <Application.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
-                <!-- Index 0: MLib base theme (swapped at runtime by ThemeManager) -->
-                <ResourceDictionary Source="pack://application:,,,/MLib;component/Themes/DarkTheme.xaml" />
+                <!-- App-owned active palette. Styles remain loaded during switching. -->
+                <theming:ThemeResources xmlns:theming="clr-namespace:KaneCode.Theming" />
 
-                <!-- Index 1: App extended brushes (swapped at runtime by ThemeManager) -->
-                <ResourceDictionary Source="/KaneCode;component/Themes/DarkBrushes.xaml" />
-
-                <!-- Index 2+: Constant dictionaries (never swapped) -->
+                <!-- Shared control templates -->
                 <ResourceDictionary Source="Themes/WindowStyles.xaml" />
                 <ResourceDictionary Source="Themes/ControlColours.xaml" />
                 <ResourceDictionary Source="Themes/MenuStyles.xaml" />

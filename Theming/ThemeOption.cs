@@ -1,20 +1,34 @@
 using AvalonDock.Themes;
+using System.Collections.ObjectModel;
 
 namespace KaneCode.Theming;
 
-/// <summary>
-/// Represents a single theme configuration combining MLib base resources,
-/// application-specific brush overrides, and the AvalonDock theme object.
-/// </summary>
-/// <param name="DisplayName">User-facing name shown in the theme selector.</param>
-/// <param name="MLibBaseUri">Pack URI to the MLib base theme (e.g. DarkTheme.xaml or LightTheme.xaml).</param>
-/// <param name="AppBrushesUri">Relative URI to the app-level extended brushes XAML.</param>
-/// <param name="AvalonDockTheme">AvalonDock VS2013 theme instance applied to the DockingManager.</param>
-public sealed record ThemeOption(
-    string DisplayName,
-    Uri MLibBaseUri,
-    Uri AppBrushesUri,
-    Theme AvalonDockTheme)
+/// <summary>A theme inherits a trusted built-in palette and supplies color-only overrides.
+/// The identity and overrides can be serialized by a future theme editor; no user XAML is needed.</summary>
+public sealed record ThemeOption
 {
+    public string DisplayName { get; }
+    public string BaseTheme { get; }
+    public IReadOnlyDictionary<string, string> Colors { get; }
+    public Theme AvalonDockTheme { get; } = new AppDockTheme();
+
+    public ThemeOption(string displayName, string baseTheme, IReadOnlyDictionary<string, string>? colors = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(displayName);
+        if (baseTheme is not ("Dark" or "Light" or "Blue"))
+            throw new ArgumentException("Unknown built-in palette.", nameof(baseTheme));
+        DisplayName = displayName;
+        BaseTheme = baseTheme;
+        Colors = new ReadOnlyDictionary<string, string>(colors is null
+            ? new Dictionary<string, string>() : new Dictionary<string, string>(colors));
+    }
+
     public override string ToString() => DisplayName;
+}
+
+/// <summary>All themes share docking templates; colors come from the application palette.</summary>
+public sealed class AppDockTheme : Theme
+{
+    public override Uri GetResourceUri() => new Uri(
+        "/KaneCode;component/Themes/AvalonDock/Themes/Generic.xaml", UriKind.Relative);
 }
