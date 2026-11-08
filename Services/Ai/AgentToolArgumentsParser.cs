@@ -22,10 +22,63 @@ internal static class AgentToolArgumentsParser
         {
             return JsonDocument.Parse(trimmedArguments);
         }
+        catch (JsonException) when ((toolName == ReadFileToolName || toolName == "edit") &&
+                                    TryNormalizeMemberArguments(trimmedArguments, out JsonDocument? memberDocument))
+        {
+            return memberDocument;
+        }
         catch (JsonException) when (string.Equals(toolName, ReadFileToolName, StringComparison.Ordinal) &&
                                     TryNormalizeConsecutiveReadFileArguments(trimmedArguments, out JsonDocument? normalizedDocument))
         {
             return normalizedDocument;
+        }
+    }
+
+    private static bool TryNormalizeMemberArguments(string argumentsJson, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out JsonDocument? document)
+    {
+        document = null;
+        const string malformedSeparator = " string=\"false\">";
+        StringBuilder normalized = new();
+        bool changed = false;
+        for (int index = 0; index < argumentsJson.Length; index++)
+        {
+            if (argumentsJson[index] != '"')
+            {
+                normalized.Append(argumentsJson[index]);
+                continue;
+            }
+
+            // Consume entire JSON strings so text inside argument values is never repaired.
+            int start = index++;
+            while (index < argumentsJson.Length && argumentsJson[index] != '"')
+            {
+                if (argumentsJson[index] == '\\') index++;
+                index++;
+            }
+            if (index >= argumentsJson.Length) return false;
+            string token = argumentsJson.Substring(start, index - start + 1);
+            normalized.Append(token);
+            int previous = start - 1;
+            while (previous >= 0 && char.IsWhiteSpace(argumentsJson[previous])) previous--;
+            if ((token == "\"memberName\"" || token == "\"memberNames\"") &&
+                previous >= 0 && (argumentsJson[previous] == '{' || argumentsJson[previous] == ',') &&
+                argumentsJson.AsSpan(index + 1).StartsWith(malformedSeparator, StringComparison.Ordinal))
+            {
+                normalized.Append(':');
+                index += malformedSeparator.Length;
+                changed = true;
+            }
+        }
+
+        if (!changed) return false;
+        try
+        {
+            document = JsonDocument.Parse(normalized.ToString());
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
         }
     }
 

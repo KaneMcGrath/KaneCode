@@ -7,8 +7,11 @@ namespace KaneCode.Tests.Services.Ai.Tools;
 
 public sealed class MemberToolTests
 {
-    [Fact]
-    public async Task ReadsMultipleMembersWithDocumentationAndAllOverloads()
+    [Theory]
+    [InlineData("\"memberNames\":[\"Run\",\"Value\"]")]
+    [InlineData("\"memberName\":\"Run\",\"memberNames\":[\"Value\"]")]
+    [InlineData("\"memberNames\" string=\"false\">[\"Run\",\"Value\"]")]
+    public async Task ReadsMultipleMembersWithDocumentationAndAllOverloads(string memberArguments)
     {
         string directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
@@ -16,7 +19,8 @@ public sealed class MemberToolTests
         {
             File.WriteAllText(Path.Combine(directory, "C.cs"), "class C {\n/// docs\nvoid Run() { A(); }\nvoid Run(int x) { B(); }\nint Value => 1;\nvoid Other() { Secret(); }\n}");
             ReadFileTool tool = new(() => directory);
-            ToolCallResult result = await tool.ExecuteAsync(JsonSerializer.SerializeToElement(new { filePaths = new[] { "C.cs" }, memberNames = new[] { "Run", "Value" } }));
+            using JsonDocument arguments = AgentToolArgumentsParser.Parse("read", "{\"filePaths\":[\"C.cs\"]," + memberArguments + "}");
+            ToolCallResult result = await tool.ExecuteAsync(arguments.RootElement);
             Assert.True(result.Success);
             Assert.Contains("/// docs", result.Output);
             Assert.Contains("Run(int x)", result.Output);
