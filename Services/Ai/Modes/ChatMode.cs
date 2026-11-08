@@ -30,7 +30,7 @@ internal sealed class ChatMode : IAiChatMode
 
         // File system browsing — read-only
         "list",
-        "read",
+        "read", "outline",
         "search",
 
         // NuGet browsing — read-only queries

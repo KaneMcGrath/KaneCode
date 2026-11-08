@@ -11,7 +11,7 @@ internal sealed class TeacherMode : IAiChatMode
     private static readonly HashSet<string> AllowedToolsSet = new(StringComparer.Ordinal)
     {
         "list",
-        "read",
+        "read", "outline",
         "search",
         "presentation_new",
         "presentation_add_slide",

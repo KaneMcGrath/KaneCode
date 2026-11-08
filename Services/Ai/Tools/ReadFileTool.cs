@@ -31,6 +31,16 @@ internal sealed class ReadFileTool : IAgentTool
                         "type": "string"
                     }
                 },
+                "memberName": {
+                    "type": "string",
+                    "description": "Optional C# member name, e.g. Run or MyClass.Run. Selects all overloads."
+                },
+                "memberNames": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": { "type": "string" },
+                    "description": "Optional multiple C# member names. Combined with memberName. Applies to each file; cannot combine with line ranges."
+                },
                 "startLine": {
                     "type": "integer",
                     "description": "Optional 1-based starting line number. When specified, returns content from this line onward (up to endLine if also specified)."
@@ -56,7 +66,7 @@ internal sealed class ReadFileTool : IAgentTool
 
     public string Name => "read";
 
-    public string Description => "Read the contents of a file by path. Returns the file text or an error if the file is not found or exceeds the maximum line count. Supports files inside the loaded project and request-scoped external context folders. Optionally accepts startLine and endLine (1-based, inclusive) to read a specific range of lines.";
+    public string Description => "Read files by path. After outline, use memberName or memberNames to read complete C# members with comments; all overloads are returned. Returns the file text or an error if the file is not found or exceeds the maximum line count. Supports files inside the loaded project and request-scoped external context folders. Optionally accepts startLine and endLine (1-based, inclusive) to read a specific range of lines.";
 
     public string Category => "Read Files";
 
@@ -121,6 +131,25 @@ internal sealed class ReadFileTool : IAgentTool
 
             try
             {
+                string source = File.ReadAllText(resolvedPath);
+                List<Microsoft.CodeAnalysis.Text.TextSpan> memberSpans;
+                try
+                {
+                    memberSpans = CSharpMemberSelector.Select(source, arguments, cancellationToken);
+                    if (memberSpans.Count > 0 && !string.Equals(Path.GetExtension(resolvedPath), ".cs", StringComparison.OrdinalIgnoreCase))
+                        return Task.FromResult(ToolCallResult.Fail("Member selection requires a C# (.cs) file."));
+                    if (memberSpans.Count > 0 && (arguments.TryGetProperty("startLine", out _) || arguments.TryGetProperty("endLine", out _)))
+                        return Task.FromResult(ToolCallResult.Fail("Use member names or line ranges, not both."));
+                }
+                catch (ArgumentException ex) { return Task.FromResult(ToolCallResult.Fail(ex.Message)); }
+                if (memberSpans.Count > 0)
+                {
+                    Microsoft.CodeAnalysis.Text.SourceText text = Microsoft.CodeAnalysis.Text.SourceText.From(source);
+                    string members = string.Join(Environment.NewLine + Environment.NewLine, memberSpans.Select(span =>
+                        $"[File: {requestedFilePath}; lines {text.Lines.GetLineFromPosition(span.Start).LineNumber + 1}-{text.Lines.GetLineFromPosition(span.End).LineNumber + 1}]" + Environment.NewLine + source.Substring(span.Start, span.Length)));
+                    fileContents.Add((requestedFilePath, members));
+                    continue;
+                }
                 string[] allLines = File.ReadAllLines(resolvedPath);
                 string content;
 

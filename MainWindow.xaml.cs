@@ -1,4 +1,4 @@
-﻿using KaneCode.Controls;
+using KaneCode.Controls;
 using KaneCode.Infrastructure;
 using KaneCode.Models;
 using KaneCode.Services;
@@ -718,6 +718,7 @@ public partial class MainWindow : Window
             projectRoot() ?? defaultProjectFolderProvider();
 
         _agentToolRegistry.Register(new ReadFileTool(projectRootWithFallback, _externalContextDirectoryRegistry));
+        _agentToolRegistry.Register(new OutlineTool(projectRootWithFallback, _externalContextDirectoryRegistry));
         _agentToolRegistry.Register(new WriteFileTool(projectRoot, onFileChanged));
         _agentToolRegistry.Register(new EditFileTool(projectRoot, onFileChanged));
         _agentToolRegistry.Register(new DeleteFileTool(projectRoot));

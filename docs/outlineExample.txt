@@ -1,0 +1,164 @@
+using {...}
+
+namespace KaneCode.Services;
+
+/// <summary>
+/// Runs build and launch processes and streams output line-by-line.
+/// </summary>
+internal sealed class BuildService : IDisposable
+{
+    private Process? _activeProcess;
+    private CancellationTokenSource? _cts;
+    private readonly object _lock = new();
+
+    /// <summary>
+    /// Environment variables set by MSBuildLocator that must be removed from child
+    /// processes so that <c>dotnet build</c>/<c>dotnet run</c> resolves its own SDK.
+    /// </summary>
+    private static readonly string[] s_msBuildEnvironmentVariables = [...];
+
+    /// <summary>
+    /// Raised for each stdout/stderr line produced by a process.
+    /// This is a global broadcast intended for UI streaming (e.g. the Build Output panel).
+    /// Callers that need output for a specific invocation should use the <c>onOutput</c>
+    /// parameter on the run methods instead: the broadcast also carries events raised by
+    /// a previous process that this invocation cancels, so subscribing to it from a
+    /// per-invocation capture would let stale output leak into the result.
+    /// </summary>
+    public event Action<string>? OutputReceived;
+
+    /// <summary>
+    /// Raised when a process exits with its exit code.
+    /// This is a global broadcast intended for UI status (e.g. build summary text).
+    /// Callers that need the exit code of a specific invocation should use the return
+    /// value of the run methods instead: the broadcast also carries events raised by a
+    /// previous process that this invocation cancels, so a stale exit code (such as -1
+    /// from a cancelled earlier build) could otherwise be mistaken for the current run.
+    /// </summary>
+    public event Action<int>? ProcessExited;
+
+    /// <summary>Whether a build or run process is currently active.</summary>
+    public bool IsRunning {...}
+
+    /// <summary>
+    /// Runs <c>dotnet clean</c> in the given project/solution directory.
+    /// </summary>
+    /// <param name="projectOrSolutionPath">Path to the project or solution to clean.</param>
+    /// <param name="configuration">Optional build configuration (Debug/Release). Defaults to all configurations if not specified.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <param name="onOutput">Optional callback invoked for each output line produced by this
+    /// invocation. It only receives output from this run — never stale output from a previous
+    /// process that this invocation cancelled.</param>
+    /// <returns>The process exit code (0 = success, -1 = cancelled).</returns>
+    public async Task<int> CleanAsync(
+        string projectOrSolutionPath,
+        string? configuration = null,
+        CancellationToken cancellationToken = default,
+        Action<string>? onOutput = null){...}
+
+    /// <summary>
+    /// Runs <c>dotnet build</c> in the given project/solution directory.
+    /// </summary>
+    /// <param name="projectOrSolutionPath">Path to the project or solution to build.</param>
+    /// <param name="configuration">Optional build configuration (Debug/Release).</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <param name="onOutput">Optional callback invoked for each output line produced by this
+    /// invocation. It only receives output from this run — never stale output from a previous
+    /// process that this invocation cancelled.</param>
+    /// <returns>The process exit code (0 = success, -1 = cancelled).</returns>
+    public async Task<int> BuildAsync(
+        string projectOrSolutionPath,
+        string? configuration = null,
+        CancellationToken cancellationToken = default,
+        Action<string>? onOutput = null){...}
+
+    /// <summary>
+    /// Runs <c>dotnet run</c> in the given project directory.
+    /// </summary>
+    public async Task<int> RunAsync(string projectPath, CancellationToken cancellationToken = default, Action<string>? onOutput = null){...}
+
+    /// <summary>
+    /// Runs <c>dotnet run</c> with optional program arguments and build configuration.
+    /// </summary>
+    /// <param name="projectPath">Path to the project to run.</param>
+    /// <param name="programArguments">Optional command-line arguments to pass to the program.</param>
+    /// <param name="configuration">Optional build configuration (Debug/Release).</param>
+    /// <param name="workingDirectory">Optional working directory for the process.</param>
+    /// <param name="environmentVariables">Optional environment variables for the process.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <param name="onOutput">Optional callback invoked for each output line produced by this
+    /// invocation. It only receives output from this run — never stale output from a previous
+    /// process that this invocation cancelled.</param>
+    /// <returns>The process exit code (0 = success, -1 = cancelled).</returns>
+    public async Task<int> RunProjectAsync(
+        string projectPath,
+        string? programArguments = null,
+        string? configuration = null,
+        string? workingDirectory = null,
+        IReadOnlyDictionary<string, string>? environmentVariables = null,
+        CancellationToken cancellationToken = default,
+        Action<string>? onOutput = null){...}
+
+    /// <summary>Builds a project that cannot run itself, then starts its configured executable or browser URL.</summary>
+    public async Task<int> RunNonRunnableProjectAsync(
+        string projectPath,
+        LaunchProfile profile,
+        string configuration,
+        CancellationToken cancellationToken = default){...}
+
+    private void OpenBrowser(string url){...}
+
+    /// <summary>
+    /// Runs <c>dotnet test</c> with the specified options.
+    /// </summary>
+    /// <param name="projectOrSolutionPath">Path to the test project or solution.</param>
+    /// <param name="filter">Optional test filter expression (e.g. "FullyQualifiedName~MyTest").</param>
+    /// <param name="configuration">Optional configuration (Debug/Release).</param>
+    /// <param name="framework">Optional target framework moniker (e.g. "net8.0").</param>
+    /// <param name="verbosity">Optional verbosity level (quiet/minimal/normal/detailed/diagnostic).</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <param name="onOutput">Optional callback invoked for each output line produced by this
+    /// invocation. It only receives output from this run — never stale output from a previous
+    /// process that this invocation cancelled.</param>
+    /// <returns>The process exit code (0 = success, -1 = cancelled).</returns>
+    public async Task<int> TestAsync(
+        string projectOrSolutionPath,
+        string? filter = null,
+        string? configuration = null,
+        string? framework = null,
+        string? verbosity = null,
+        CancellationToken cancellationToken = default,
+        Action<string>? onOutput = null){...}
+
+    /// <summary>
+    /// Cancels the currently running build/run/test process, if any.
+    /// </summary>
+    public void Cancel()={...}
+
+    private async Task<int> RunDotnetAsync(
+        string arguments,
+        string workingDirectory,
+        CancellationToken cancellationToken,
+        IReadOnlyDictionary<string, string>? environmentVariables = null,
+        Action<string>? onOutput = null,
+        bool reportExit = true){...}
+
+    private async Task<int> RunProcessAsync(ProcessStartInfo startInfo, CancellationToken cancellationToken,
+        Action<string>? onOutput = null, bool reportExit = true, Action? onStarted = null){...}
+
+    /// <summary>
+    /// Gets the working directory used for a project launched without an explicit
+    /// launch-profile working directory.  This intentionally matches the directory
+    /// containing the built application rather than the project directory.  A
+    /// launched application normally starts with its output directory as its
+    /// current directory (and files copied to the output directory are commonly
+    /// accessed using relative paths).
+    /// </summary>
+    internal static string GetRunOutputDirectory(string projectPath, string? configuration){...}
+
+    private static string? GetTargetFramework(string projectPath){...}
+
+    private static string GetWorkingDirectory(string projectOrSolutionPath){...}
+
+    public void Dispose(){...}
+}

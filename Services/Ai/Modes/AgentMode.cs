@@ -16,7 +16,7 @@ internal sealed class AgentMode : IAiChatMode
         "delete",
         "edit",
         "list",
-        "read",
+        "read", "outline",
         "rename_path",
         "search",
         "write",

@@ -17,7 +17,7 @@ internal sealed class ApplicationMode : IAiChatMode
     {
         "load_project",
         "new_project",
-        "read",
+        "read", "outline",
         "list",
         "search",
         "draw_svg",

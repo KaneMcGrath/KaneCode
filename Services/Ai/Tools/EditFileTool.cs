@@ -40,6 +40,16 @@ internal sealed class EditFileTool : IAgentTool
                     "type": "string",
                     "description": "The path to the file to edit. Can be absolute or relative to the loaded project root, but must stay inside the loaded project."
                 },
+                "memberName": {
+                    "type": "string",
+                    "description": "Optional C# member name, e.g. Run or MyClass.Run. Selects all overloads."
+                },
+                "memberNames": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": { "type": "string" },
+                    "description": "Optional multiple C# member names. Combined with memberName. Applies to each file; cannot combine with line ranges."
+                },
                 "oldText": {
                     "type": "string",
                     "description": "The exact text to find in the file. Must match exactly one location."
@@ -184,7 +194,7 @@ internal sealed class EditFileTool : IAgentTool
 
     public string Category => "Write Files";
 
-    public string Description => "Apply a single search-and-replace edit within a file. Fails if oldText is not found or matches multiple locations.";
+    public string Description => "Apply a single search-and-replace edit within a file. Optional memberName or memberNames restricts matching to C# members; oldText must identify one location across all selected overloads. Fails if oldText is not found or matches multiple locations.";
 
     public JsonElement ParametersSchema => Schema;
 
@@ -291,9 +301,33 @@ internal sealed class EditFileTool : IAgentTool
 
         TextMatch match;
         string? matchError = null;
-        if (!TryFindMatch(normalizedContent, oldText, options, out match, out matchError))
+        List<Microsoft.CodeAnalysis.Text.TextSpan> memberSpans;
+        try
         {
-            return Task.FromResult(ToolCallResult.Fail(matchError));
+            memberSpans = CSharpMemberSelector.Select(normalizedContent, arguments, cancellationToken);
+            if (memberSpans.Count > 0 && !string.Equals(Path.GetExtension(resolvedPath), ".cs", StringComparison.OrdinalIgnoreCase))
+                return Task.FromResult(ToolCallResult.Fail("Member selection requires a C# (.cs) file."));
+        }
+        catch (ArgumentException ex) { return Task.FromResult(ToolCallResult.Fail(ex.Message)); }
+        if (memberSpans.Count == 0)
+        {
+            if (!TryFindMatch(normalizedContent, oldText, options, out match, out matchError))
+                return Task.FromResult(ToolCallResult.Fail(matchError));
+        }
+        else
+        {
+            List<TextMatch> memberMatches = [];
+            foreach (Microsoft.CodeAnalysis.Text.TextSpan span in memberSpans)
+            {
+                if (TryFindMatch(normalizedContent.Substring(span.Start, span.Length), oldText,
+                    options with { OnMultipleMatches = "fail" }, out TextMatch candidate, out string? memberError))
+                    memberMatches.Add(new TextMatch(span.Start + candidate.StartIndex, candidate.Length));
+                else if (memberError is not null && !memberError.StartsWith("oldText not found", StringComparison.Ordinal))
+                    return Task.FromResult(ToolCallResult.Fail(memberError));
+            }
+            if (memberMatches.Distinct().Count() != 1)
+                return Task.FromResult(ToolCallResult.Fail("oldText must match exactly once within the selected members. Read them and provide more surrounding text."));
+            match = memberMatches[0];
         }
 
         // Perform the replacement on normalized content
