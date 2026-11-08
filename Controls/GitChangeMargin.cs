@@ -1,3 +1,4 @@
+using KaneCode.Theming;
 using ICSharpCode.AvalonEdit.Editing;
 using ICSharpCode.AvalonEdit.Rendering;
 using KaneCode.Services;
@@ -16,18 +17,7 @@ internal sealed class GitChangeMargin : AbstractMargin
 {
     private const double MarginWidth = 5.0;
 
-    private static readonly Brush s_addedBrush = new SolidColorBrush(Color.FromRgb(115, 201, 145));
-    private static readonly Brush s_modifiedBrush = new SolidColorBrush(Color.FromRgb(86, 156, 214));
-    private static readonly Brush s_deletedBrush = new SolidColorBrush(Color.FromRgb(244, 71, 71));
-
     private IReadOnlyList<GitLineChange> _changes = [];
-
-    static GitChangeMargin()
-    {
-        if (s_addedBrush.CanFreeze) s_addedBrush.Freeze();
-        if (s_modifiedBrush.CanFreeze) s_modifiedBrush.Freeze();
-        if (s_deletedBrush.CanFreeze) s_deletedBrush.Freeze();
-    }
 
     /// <summary>
     /// Replaces the change markers shown by this margin and repaints it.
@@ -118,8 +108,8 @@ internal sealed class GitChangeMargin : AbstractMargin
 
     private static Brush GetBrush(GitLineChangeType changeType) => changeType switch
     {
-        GitLineChangeType.Added => s_addedBrush,
-        GitLineChangeType.Deleted => s_deletedBrush,
-        _ => s_modifiedBrush
+        GitLineChangeType.Added => ThemeBrushes.Get("GitAddedForeground"),
+        GitLineChangeType.Deleted => ThemeBrushes.Get("GitDeletedForeground"),
+        _ => ThemeBrushes.Get("GitModifiedForeground")
     };
 }

@@ -1,3 +1,4 @@
+using KaneCode.Theming;
 using KaneCode.Models;
 using KaneCode.Services.Ai;
 using System.Text.Json;
@@ -55,7 +56,7 @@ public partial class ToolDetailView : UserControl
     /// and translates them to KaneCode theme keys so every lookup follows the
     /// application theme. Unknown keys are looked up as-is.
     /// </summary>
-    private Brush Brush(string key) => (Brush)TryFindResource(TranslateBrushKey(key))!;
+    private Brush Brush(string key) => ThemeBrushes.Get(TranslateBrushKey(key));
 
     private static string TranslateBrushKey(string key)
     {

@@ -1,3 +1,4 @@
+using KaneCode.Theming;
 using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Documents;
@@ -272,14 +273,5 @@ internal static class MarkdownRenderService
         }
     }
 
-    private static Brush FindBrushSafe(string key)
-    {
-        if (Application.Current is not null &&
-            Application.Current.TryFindResource(key) is Brush brush)
-        {
-            return brush;
-        }
-
-        return Brushes.Gray;
-    }
+    private static Brush FindBrushSafe(string key) => ThemeBrushes.Get(key);
 }

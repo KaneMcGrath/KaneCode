@@ -1739,7 +1739,7 @@ public partial class MainWindow : Window
             CornerRadius = new CornerRadius(3)
         };
 
-        if (Application.Current.TryFindResource(ThemeResourceKeys.TooltipBackground) is Brush bgBrush)
+        if (ThemeBrushes.Get(ThemeResourceKeys.TooltipBackground) is Brush bgBrush)
         {
             border.Background = bgBrush;
         }
@@ -1748,13 +1748,13 @@ public partial class MainWindow : Window
             border.Background = SystemColors.InfoBrush;
         }
 
-        if (Application.Current.TryFindResource(ThemeResourceKeys.TooltipBorder) is Brush borderBrush)
+        if (ThemeBrushes.Get(ThemeResourceKeys.TooltipBorder) is Brush borderBrush)
         {
             border.BorderBrush = borderBrush;
             border.BorderThickness = new Thickness(1);
         }
 
-        Brush? defaultForeground = Application.Current.TryFindResource(ThemeResourceKeys.TooltipForeground) as Brush;
+        Brush? defaultForeground = ThemeBrushes.Get(ThemeResourceKeys.TooltipForeground);
 
         var contentPanel = new StackPanel();
 
@@ -1778,7 +1778,7 @@ public partial class MainWindow : Window
             {
                 var run = new Run(part.Text);
                 string? themeKey = RoslynQuickInfoService.GetThemeKeyForTag(part.Tag);
-                if (themeKey is not null && Application.Current.TryFindResource(themeKey) is Brush partBrush)
+                if (themeKey is not null && ThemeBrushes.Get(themeKey) is Brush partBrush)
                 {
                     run.Foreground = partBrush;
                 }
@@ -1829,7 +1829,7 @@ public partial class MainWindow : Window
                 var idRun = new Run($"{diag.Id}: ") { FontWeight = FontWeights.Bold };
                 var msgRun = new Run(diag.Message);
 
-                if (Application.Current.TryFindResource(severityThemeKey) is Brush diagBrush)
+                if (ThemeBrushes.Get(severityThemeKey) is Brush diagBrush)
                 {
                     idRun.Foreground = diagBrush;
                     iconRun.Foreground = diagBrush;
@@ -2047,9 +2047,9 @@ public partial class MainWindow : Window
             panel.Children.Add(line);
         }
 
-        Brush? bg = Application.Current.TryFindResource(ThemeResourceKeys.RenamePreviewBackground) as Brush;
-        Brush? fg = Application.Current.TryFindResource(ThemeResourceKeys.RenamePreviewForeground) as Brush;
-        Brush? border = Application.Current.TryFindResource(ThemeResourceKeys.RenamePreviewBorder) as Brush;
+        Brush? bg = ThemeBrushes.Get(ThemeResourceKeys.RenamePreviewBackground);
+        Brush? fg = ThemeBrushes.Get(ThemeResourceKeys.RenamePreviewForeground);
+        Brush? border = ThemeBrushes.Get(ThemeResourceKeys.RenamePreviewBorder);
 
         if (fg is not null)
         {

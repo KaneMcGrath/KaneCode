@@ -1,4 +1,4 @@
-﻿using ICSharpCode.AvalonEdit;
+using ICSharpCode.AvalonEdit;
 using ICSharpCode.AvalonEdit.CodeCompletion;
 using ICSharpCode.AvalonEdit.Document;
 using ICSharpCode.AvalonEdit.Highlighting;
@@ -2331,8 +2331,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable
             _editor.SyntaxHighlighting = hlName is not null
                 ? HighlightingManager.Instance.GetDefinition(hlName)
                 : null;
-            EditorService.ApplySyntaxHighlightingTheme(_editor.SyntaxHighlighting);
-            _editor.TextArea.TextView.Redraw();
+            ApplyEditorTheme();
 
             // Register with Roslyn for C# files
             if (isCSharpFile)
@@ -2881,11 +2880,19 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
-        if (Application.Current.TryFindResource(ThemeResourceKeys.EditorLineNumbersForeground) is Brush lineNumberBrush)
+        if (ThemeBrushes.Get(ThemeResourceKeys.EditorLineNumbersForeground) is Brush lineNumberBrush)
         {
             _editor.LineNumbersForeground = lineNumberBrush;
         }
 
+        EditorTheme.Apply(_editor);
+        if (_searchPanel is not null)
+        {
+            _searchPanel.SetResourceReference(SearchPanel.MarkerBrushProperty, ThemeResourceKeys.EditorSearchBackground);
+            _searchPanel.MarkerPen = new Pen(ThemeBrushes.Get(ThemeResourceKeys.EditorSearchBorder), 1);
+            _searchPanel.SetResourceReference(System.Windows.Controls.Control.BackgroundProperty, ThemeResourceKeys.TooltipBackground);
+            _searchPanel.SetResourceReference(System.Windows.Controls.Control.ForegroundProperty, ThemeResourceKeys.TooltipForeground);
+        }
         EditorService.ApplySyntaxHighlightingTheme(_editor.SyntaxHighlighting);
 
         // Theme brushes may have changed; drop the colorizer's cached brushes.
@@ -3175,7 +3182,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable
                 Provider = new SignatureHelpOverloadProvider(result)
             };
 
-            if (Application.Current.TryFindResource(ThemeResourceKeys.TooltipBackground) is Brush sigBgBrush)
+            if (ThemeBrushes.Get(ThemeResourceKeys.TooltipBackground) is Brush sigBgBrush)
             {
                 _insightWindow.Background = sigBgBrush;
             }

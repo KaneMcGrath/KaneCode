@@ -1,4 +1,5 @@
-﻿using KaneCode.Models;
+using KaneCode.Theming;
+using KaneCode.Models;
 using KaneCode.Services.Ai;
 using KaneCode.Services.Ai.Modes;
 using System.Collections.ObjectModel;
@@ -62,7 +63,7 @@ internal partial class AiPresetEditorWindow : Window
     /// and translates them to KaneCode theme keys so every lookup follows the
     /// application theme. Unknown keys are looked up as-is.
     /// </summary>
-    private Brush Brush(string key) => (Brush)TryFindResource(TranslateBrushKey(key))!;
+    private Brush Brush(string key) => ThemeBrushes.Get(TranslateBrushKey(key));
 
     private static string TranslateBrushKey(string key)
     {
@@ -1101,7 +1102,7 @@ internal partial class AiPresetEditorWindow : Window
         chip.Background = active
             ? Brush("Brush.Accent")
             : Brush("Brush.PanelBg");
-        chip.Foreground = active ? Brushes.White : Brush("Brush.Text");
+        chip.Foreground = active ? ThemeBrushes.Get("AccentForeground") : Brush("Brush.Text");
         chip.BorderBrush = active
             ? Brush("Brush.Accent")
             : Brush("Brush.ControlBorder");

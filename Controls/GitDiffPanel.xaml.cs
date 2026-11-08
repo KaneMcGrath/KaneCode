@@ -1,3 +1,4 @@
+using KaneCode.Theming;
 using ICSharpCode.AvalonEdit.Document;
 using ICSharpCode.AvalonEdit.Rendering;
 using KaneCode.Services;
@@ -12,20 +13,21 @@ namespace KaneCode.Controls;
 /// </summary>
 public partial class GitDiffPanel : UserControl
 {
-    private static readonly Brush s_modifiedBrush = new SolidColorBrush(Color.FromRgb(65, 56, 20));
-    private static readonly Brush s_addedBrush = new SolidColorBrush(Color.FromRgb(24, 66, 44));
-    private static readonly Brush s_deletedBrush = new SolidColorBrush(Color.FromRgb(82, 27, 27));
-
-    static GitDiffPanel()
-    {
-        if (s_modifiedBrush.CanFreeze) s_modifiedBrush.Freeze();
-        if (s_addedBrush.CanFreeze) s_addedBrush.Freeze();
-        if (s_deletedBrush.CanFreeze) s_deletedBrush.Freeze();
-    }
-
     public GitDiffPanel()
     {
         InitializeComponent();
+        EditorTheme.Apply(LeftEditor);
+        EditorTheme.Apply(RightEditor);
+    }
+
+    protected override void OnPropertyChanged(System.Windows.DependencyPropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.Property == BackgroundProperty)
+        {
+            LeftEditor?.TextArea.TextView.Redraw();
+            RightEditor?.TextArea.TextView.Redraw();
+        }
     }
 
     public void SetDiff(string relativePath, string leftText, string rightText)
@@ -42,8 +44,8 @@ public partial class GitDiffPanel : UserControl
     {
         GitLineDiffResult result = GitLineDiff.ComputeSideChanges(leftText, rightText);
 
-        var leftLineBrushes = new Dictionary<int, Brush>();
-        var rightLineBrushes = new Dictionary<int, Brush>();
+        Dictionary<int, Brush> leftLineBrushes = new Dictionary<int, Brush>();
+        Dictionary<int, Brush> rightLineBrushes = new Dictionary<int, Brush>();
 
         foreach (GitLineChange change in result.LeftChanges)
         {
@@ -67,9 +69,9 @@ public partial class GitDiffPanel : UserControl
 
     private static Brush ResolveBrush(GitLineChangeType changeType) => changeType switch
     {
-        GitLineChangeType.Added => s_addedBrush,
-        GitLineChangeType.Deleted => s_deletedBrush,
-        _ => s_modifiedBrush
+        GitLineChangeType.Added => ThemeBrushes.Get("DiffAddedBackground"),
+        GitLineChangeType.Deleted => ThemeBrushes.Get("DiffDeletedBackground"),
+        _ => ThemeBrushes.Get("DiffModifiedBackground")
     };
 
     private sealed class DiffLineColorizer : DocumentColorizingTransformer
@@ -83,7 +85,7 @@ public partial class GitDiffPanel : UserControl
 
         protected override void ColorizeLine(DocumentLine line)
         {
-            if (!_lineBrushes.TryGetValue(line.LineNumber, out var brush))
+            if (!_lineBrushes.TryGetValue(line.LineNumber, out Brush? brush))
             {
                 return;
             }

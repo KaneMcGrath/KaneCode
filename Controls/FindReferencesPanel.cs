@@ -1,3 +1,4 @@
+using KaneCode.Theming;
 using KaneCode.Models;
 using System.Collections.ObjectModel;
 using System.Windows;
@@ -120,7 +121,7 @@ public partial class FindReferencesPanel : UserControl
 
         foreach (IGrouping<string, ReferenceItem> projectGroup in projectGroups)
         {
-            ReferenceTreeNode projectNode = new(projectGroup.Key, "📦", Brushes.SlateBlue, isExpanded: true);
+            ReferenceTreeNode projectNode = new(projectGroup.Key, "📦", ThemeBrushes.Get("ExplorerProjectIconForeground"), isExpanded: true);
 
             IEnumerable<IGrouping<string, ReferenceItem>> fileGroups = projectGroup
                 .GroupBy(static item => item.FilePath)
@@ -129,7 +130,7 @@ public partial class FindReferencesPanel : UserControl
             foreach (IGrouping<string, ReferenceItem> fileGroup in fileGroups)
             {
                 ReferenceItem firstFileItem = fileGroup.First();
-                ReferenceTreeNode fileNode = new(firstFileItem.FileName, "📄", Brushes.SteelBlue, isExpanded: true);
+                ReferenceTreeNode fileNode = new(firstFileItem.FileName, "📄", ThemeBrushes.Get("ExplorerFileIconForeground"), isExpanded: true);
 
                 IEnumerable<IGrouping<ReferenceKind, ReferenceItem>> kindGroups = fileGroup
                     .GroupBy(static item => item.Kind)
@@ -234,9 +235,9 @@ public partial class FindReferencesPanel : UserControl
     {
         return kind switch
         {
-            ReferenceKind.Definition => Brushes.Goldenrod,
-            ReferenceKind.Implementation => Brushes.MediumSeaGreen,
-            _ => Brushes.DeepSkyBlue
+            ReferenceKind.Definition => ThemeBrushes.Get("ReferenceDefinitionForeground"),
+            ReferenceKind.Implementation => ThemeBrushes.Get("ReferenceImplementationForeground"),
+            _ => ThemeBrushes.Get("ReferenceReadForeground")
         };
     }
 

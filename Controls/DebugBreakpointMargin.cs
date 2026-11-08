@@ -1,3 +1,4 @@
+using KaneCode.Theming;
 using ICSharpCode.AvalonEdit.Document;
 using ICSharpCode.AvalonEdit.Editing;
 using ICSharpCode.AvalonEdit.Rendering;
@@ -77,7 +78,7 @@ internal sealed class DebugBreakpointMargin : AbstractMargin, IBackgroundRendere
             SourceBreakpoint? breakpoint = CurrentBreakpoints().FirstOrDefault(b => (b.BoundLine ?? b.Line) == line);
             if (breakpoint is not null)
             {
-                Brush brush = breakpoint.Enabled ? Brushes.IndianRed : Brushes.Gray;
+                Brush brush = breakpoint.Enabled ? ThemeBrushes.Get("DebugBreakpointForeground") : ThemeBrushes.Get("ControlDisabledForeground");
                 drawingContext.DrawEllipse(breakpoint.Enabled && (!_debugger.IsActive || breakpoint.Verified) ? brush : Brushes.Transparent, new Pen(brush, 2), new Point(9, y), 6, 6);
             }
             if (IsExecutionLine(line))
@@ -89,7 +90,7 @@ internal sealed class DebugBreakpointMargin : AbstractMargin, IBackgroundRendere
                     context.LineTo(new Point(17, y), true, false);
                     context.LineTo(new Point(3, y + 5), true, false);
                 }
-                drawingContext.DrawGeometry(Brushes.Gold, new Pen(Brushes.DarkGoldenrod, 1), arrow);
+                drawingContext.DrawGeometry(ThemeBrushes.Get("DebugExecutionForeground"), new Pen(ThemeBrushes.Get("DebugExecutionBorder"), 1), arrow);
             }
         }
     }
@@ -102,7 +103,7 @@ internal sealed class DebugBreakpointMargin : AbstractMargin, IBackgroundRendere
         foreach (VisualLine line in textView.VisualLines)
         {
             if (IsExecutionLine(line.FirstDocumentLine.LineNumber))
-                drawingContext.DrawRectangle(new SolidColorBrush(Color.FromArgb(65, 255, 215, 0)), null,
+                drawingContext.DrawRectangle(ThemeBrushes.Get("DebugExecutionBackground"), null,
                     new Rect(0, line.VisualTop - textView.VerticalOffset, textView.ActualWidth, line.Height));
         }
     }

@@ -1,4 +1,4 @@
-﻿using KaneCode.Models;
+using KaneCode.Models;
 using KaneCode.Services;
 using KaneCode.Services.Ai;
 
@@ -5193,7 +5193,7 @@ public partial class AiChatPanel : UserControl
 
         ContextWindowBar.Text = string.Join("  •  ", parts);
         ContextWindowBar.Foreground = info.CutoffOccurred
-            ? Brushes.IndianRed
+            ? FindBrush("DiagnosticErrorForeground")
             : FindBrush("AiChatSecondaryForeground");
         ContextWindowBar.ToolTip = info.CutoffOccurred
             ? $"Estimated conversation window: {info.SelectedTokens:N0}/{info.BudgetTokens:N0} tokens. {info.DroppedMessages} earlier message(s) were omitted from the outbound request."
@@ -5210,7 +5210,7 @@ public partial class AiChatPanel : UserControl
 
         if (IsRawTextModeEnabled())
         {
-            AppendRawTranscriptEntry("System", $"Context window cutoff — {omittedMessage}", Brushes.IndianRed);
+            AppendRawTranscriptEntry("System", $"Context window cutoff — {omittedMessage}", FindBrush("DiagnosticErrorForeground"));
             return;
         }
 
@@ -5218,13 +5218,13 @@ public partial class AiChatPanel : UserControl
         {
             Margin = new Thickness(8, 12, 8, 8),
             Padding = new Thickness(0, 6, 0, 0),
-            BorderBrush = Brushes.IndianRed,
+            BorderBrush = FindBrush("DiagnosticErrorForeground"),
             BorderThickness = new Thickness(0, 2, 0, 0),
             Child = new TextBlock
             {
                 Text = $"Context window cutoff — {omittedMessage}",
                 TextWrapping = TextWrapping.Wrap,
-                Foreground = Brushes.IndianRed,
+                Foreground = FindBrush("DiagnosticErrorForeground"),
                 FontSize = 11,
                 FontWeight = FontWeights.SemiBold
             },
@@ -6576,8 +6576,8 @@ public partial class AiChatPanel : UserControl
                 Width = 22,
                 Height = 22,
                 Padding = new Thickness(0),
-                Foreground = FindBrush("AiChatRefTagForeground"),
-                Background = new SolidColorBrush(Color.FromArgb(0xCC, 0x40, 0x40, 0x40)),
+                Foreground = FindBrush("ImageOverlayForeground"),
+                Background = FindBrush("ImageOverlayBackground"),
                 BorderThickness = new Thickness(0),
                 Cursor = Cursors.Hand,
                 HorizontalAlignment = HorizontalAlignment.Right,
@@ -7496,7 +7496,7 @@ public partial class AiChatPanel : UserControl
 
     private Brush FindBrush(string key)
     {
-        return TryFindResource(key) is Brush b ? b : Brushes.Gray;
+        return ThemeBrushes.Get(key);
     }
 
     // ── Conversation export ───────────────────────────────────────

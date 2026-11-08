@@ -39,6 +39,7 @@ public sealed class ThemeManager : INotifyPropertyChanged
             if (previous is null)
                 throw new InvalidOperationException("The application theme resource slot is missing.");
             dictionaries[dictionaries.IndexOf(previous)] = replacement;
+            ThemeBrushes.Refresh();
             _currentTheme = value;
             OnPropertyChanged();
             ThemeChanged?.Invoke();

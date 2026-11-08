@@ -53,7 +53,7 @@
     <SolidColorBrush x:Key="ControlForeground" Color="#1E1E1E" />
     <SolidColorBrush x:Key="ControlBorder" Color="#CCCCCC" />
     <SolidColorBrush x:Key="ControlDisabledForeground" Color="#A0A0A0" />
-    <SolidColorBrush x:Key="ControlHoverBackground" Color="#EFEFEF" />
+    <SolidColorBrush x:Key="ControlHoverBackground" Color="#E4ECF5" />
     <SolidColorBrush x:Key="ControlSelectionBackground" Color="#BF3000" />
     <SolidColorBrush x:Key="ControlSelectionForeground" Color="#FFFFFF" />
 
@@ -91,8 +91,8 @@
     <SolidColorBrush x:Key="SyntaxTypeForeground" Color="#267F99" />
 
     <!-- TreeView -->
-    <SolidColorBrush x:Key="TreeViewItemSelectedBackground" Color="#BF3000" />
-    <SolidColorBrush x:Key="TreeViewItemSelectedForeground" Color="#1E1E1E" />
+    <SolidColorBrush x:Key="TreeViewItemSelectedBackground" Color="#DCEBFA" />
+    <SolidColorBrush x:Key="TreeViewItemSelectedForeground" Color="#16324F" />
     <SolidColorBrush x:Key="TreeViewItemMouseOverBackground" Color="#E0E0E0" />
 
     <!-- Explorer panel -->
@@ -163,7 +163,7 @@
     <SolidColorBrush x:Key="ErrorListForeground" Color="#1E1E1E" />
     <SolidColorBrush x:Key="ErrorListHeaderBackground" Color="#E8E8E8" />
     <SolidColorBrush x:Key="ErrorListHeaderForeground" Color="#1E1E1E" />
-    <SolidColorBrush x:Key="ErrorListSelectedBackground" Color="#BF3000" />
+    <SolidColorBrush x:Key="ErrorListSelectedBackground" Color="#DCEBFA" />
     <SolidColorBrush x:Key="ErrorListGridLine" Color="#CCCCCC" />
     <SolidColorBrush x:Key="ErrorListFilterActiveBackground" Color="#D0D0D0" />
     <SolidColorBrush x:Key="ErrorListFilterInactiveBackground" Color="#E8E8E8" />
@@ -411,5 +411,61 @@
     <SolidColorBrush x:Key="ABrush.Tone8.Border.Selected" Color="{DynamicResource AColour.Tone8.Border.Selected}"/>
     <SolidColorBrush x:Key="ABrush.Tone8.Border.Selected.Inactive" Color="{DynamicResource AColour.Tone8.Border.Selected.Inactive}"/>
     <SolidColorBrush x:Key="ABrush.Tone8.Border.Disabled" Color="{DynamicResource AColour.Tone8.Border.Disabled}"/>
+
+
+    <!-- Interaction and custom-renderer roles -->
+    <SolidColorBrush x:Key="AccentForeground" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="ControlPressedForeground" Color="#1E1E1E" />
+    <SolidColorBrush x:Key="EditorSelectionBackground" Color="#ADD6FF" />
+    <SolidColorBrush x:Key="EditorSelectionForeground" Color="#10243A" />
+    <SolidColorBrush x:Key="EditorInactiveSelectionBackground" Color="#D5DFEA" />
+    <SolidColorBrush x:Key="EditorCurrentLineBackground" Color="#F3F6FA" />
+    <SolidColorBrush x:Key="EditorCurrentLineBorder" Color="#D8E0EA" />
+    <SolidColorBrush x:Key="EditorCaretForeground" Color="#1E1E1E" />
+    <SolidColorBrush x:Key="EditorSearchBackground" Color="#80FFD966" />
+    <SolidColorBrush x:Key="EditorSearchBorder" Color="#906000" />
+    <SolidColorBrush x:Key="EditorFoldingBackground" Color="#E8EDF3" />
+    <SolidColorBrush x:Key="EditorFoldingForeground" Color="#38485A" />
+    <SolidColorBrush x:Key="DiffAddedBackground" Color="#DDF3E4" />
+    <SolidColorBrush x:Key="DiffDeletedBackground" Color="#FCE2E2" />
+    <SolidColorBrush x:Key="DiffModifiedBackground" Color="#FFF1CB" />
+    <SolidColorBrush x:Key="ErrorListSelectedForeground" Color="#16324F" />
+    <SolidColorBrush x:Key="TerminalBackground" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="TerminalForeground" Color="#202020" />
+    <SolidColorBrush x:Key="TerminalSelectionBackground" Color="#ADD6FF" />
+    <SolidColorBrush x:Key="ImageCanvasBackground" Color="#F0F2F5" />
+    <SolidColorBrush x:Key="ImageCheckerLight" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="ImageCheckerDark" Color="#E0E4EA" />
+    <SolidColorBrush x:Key="ImageOverlayBackground" Color="#F2FFFFFF" />
+    <SolidColorBrush x:Key="ImageOverlayForeground" Color="#202020" />
+    <SolidColorBrush x:Key="ImageViewerBackground" Color="#F2F0F2F5" />
+    <SolidColorBrush x:Key="ImageOverlayButtonBackground" Color="#DDE3EB" />
+    <SolidColorBrush x:Key="DebugBreakpointForeground" Color="#BA2432" />
+    <SolidColorBrush x:Key="DebugExecutionForeground" Color="#B86E00" />
+    <SolidColorBrush x:Key="DebugExecutionBorder" Color="#805000" />
+    <SolidColorBrush x:Key="DebugExecutionBackground" Color="#50FFD966" />
+    <SolidColorBrush x:Key="ValidationErrorForeground" Color="#C52222" />
+    <SolidColorBrush x:Key="ReferenceDefinitionForeground" Color="#795E26" />
+    <SolidColorBrush x:Key="ReferenceImplementationForeground" Color="#157D42" />
+    <SolidColorBrush x:Key="ReferenceReadForeground" Color="#1766A8" />
+
+
+    <!-- Terminal ANSI palette (dark ink on light surfaces) -->
+    <SolidColorBrush x:Key="TerminalAnsi0" Color="#202020" />
+    <SolidColorBrush x:Key="TerminalAnsi1" Color="#A31515" />
+    <SolidColorBrush x:Key="TerminalAnsi2" Color="#107C10" />
+    <SolidColorBrush x:Key="TerminalAnsi3" Color="#795E00" />
+    <SolidColorBrush x:Key="TerminalAnsi4" Color="#004DB3" />
+    <SolidColorBrush x:Key="TerminalAnsi5" Color="#811F91" />
+    <SolidColorBrush x:Key="TerminalAnsi6" Color="#006F80" />
+    <SolidColorBrush x:Key="TerminalAnsi7" Color="#626262" />
+    <SolidColorBrush x:Key="TerminalAnsi8" Color="#767676" />
+    <SolidColorBrush x:Key="TerminalAnsi9" Color="#C52430" />
+    <SolidColorBrush x:Key="TerminalAnsi10" Color="#167D2D" />
+    <SolidColorBrush x:Key="TerminalAnsi11" Color="#876700" />
+    <SolidColorBrush x:Key="TerminalAnsi12" Color="#1766BC" />
+    <SolidColorBrush x:Key="TerminalAnsi13" Color="#9A2186" />
+    <SolidColorBrush x:Key="TerminalAnsi14" Color="#007F88" />
+    <SolidColorBrush x:Key="TerminalAnsi15" Color="#404040" />
 
 </ResourceDictionary>

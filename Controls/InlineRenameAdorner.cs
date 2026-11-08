@@ -119,8 +119,8 @@ internal sealed class InlineRenameAdorner : Adorner
     {
         base.OnRender(drawingContext);
 
-        Brush? highlightBg = Application.Current.TryFindResource(ThemeResourceKeys.RenameHighlightBackground) as Brush;
-        Brush? highlightBorder = Application.Current.TryFindResource(ThemeResourceKeys.RenameHighlightBorder) as Brush;
+        Brush? highlightBg = ThemeBrushes.Get(ThemeResourceKeys.RenameHighlightBackground);
+        Brush? highlightBorder = ThemeBrushes.Get(ThemeResourceKeys.RenameHighlightBorder);
         Pen? borderPen = highlightBorder is not null ? new Pen(highlightBorder, 1.0) : null;
         borderPen?.Freeze();
 
@@ -272,9 +272,9 @@ internal sealed class InlineRenameAdorner : Adorner
 
     private void ApplyThemeBrushes()
     {
-        Brush? activeBg = Application.Current.TryFindResource(ThemeResourceKeys.RenameActiveBackground) as Brush;
-        Brush? activeBorder = Application.Current.TryFindResource(ThemeResourceKeys.RenameActiveBorder) as Brush;
-        Brush? fg = Application.Current.TryFindResource(ThemeResourceKeys.EditorForeground) as Brush;
+        Brush? activeBg = ThemeBrushes.Get(ThemeResourceKeys.RenameActiveBackground);
+        Brush? activeBorder = ThemeBrushes.Get(ThemeResourceKeys.RenameActiveBorder);
+        Brush? fg = ThemeBrushes.Get(ThemeResourceKeys.EditorForeground);
 
         if (activeBg is not null)
         {

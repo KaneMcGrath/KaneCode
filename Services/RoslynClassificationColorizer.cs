@@ -248,7 +248,7 @@ internal sealed class RoslynClassificationColorizer : DocumentColorizingTransfor
 
         Brush? brush = resourceKey is null
             ? null
-            : Application.Current.TryFindResource(resourceKey) as Brush;
+            : ThemeBrushes.Get(resourceKey);
 
         // Cache misses too so unknown classification types are resolved once.
         s_brushCache[classificationType] = brush;

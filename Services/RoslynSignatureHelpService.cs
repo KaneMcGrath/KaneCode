@@ -1,3 +1,4 @@
+using KaneCode.Theming;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -574,16 +575,7 @@ internal sealed class SignatureHelpOverloadProvider : INotifyPropertyChanged, IC
         return textBlock;
     }
 
-    private static Brush GetActiveParameterBrush()
-    {
-        if (Application.Current?.TryFindResource(Theming.ThemeResourceKeys.SyntaxKeywordForeground) is Brush keywordBrush)
-        {
-            return keywordBrush;
-        }
-
-        // Default highlight color when no theme is available
-        return Brushes.DodgerBlue;
-    }
+    private static Brush GetActiveParameterBrush() => ThemeBrushes.Get(ThemeResourceKeys.SyntaxKeywordForeground);
 
     public event PropertyChangedEventHandler? PropertyChanged;
 

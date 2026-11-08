@@ -1,3 +1,4 @@
+using KaneCode.Theming;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.Windows;
@@ -183,10 +184,10 @@ public partial class BuildOutputPanel : UserControl
     }
 
     private Brush GetSeparatorBrush() =>
-        TryFindResource("ErrorListGridLine") as Brush ?? new SolidColorBrush(Color.FromRgb(0x3E, 0x3E, 0x42));
+        ThemeBrushes.Get("ErrorListGridLine");
 
     private Brush GetForegroundBrush() =>
-        TryFindResource("ErrorListForeground") as Brush ?? Brushes.Gray;
+        ThemeBrushes.Get("ErrorListForeground");
 
     private void ClearButton_Click(object sender, RoutedEventArgs e)
     {

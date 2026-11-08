@@ -278,8 +278,8 @@ internal sealed class RoslynCompletionProvider
     {
         ArgumentNullException.ThrowIfNull(window);
 
-        var bgBrush = Application.Current.TryFindResource(ThemeResourceKeys.CompletionBackground) as Brush;
-        var fgBrush = Application.Current.TryFindResource(ThemeResourceKeys.CompletionForeground) as Brush;
+        Brush bgBrush = ThemeBrushes.Get(ThemeResourceKeys.CompletionBackground);
+        Brush fgBrush = ThemeBrushes.Get(ThemeResourceKeys.CompletionForeground);
 
         if (bgBrush is not null)
         {
@@ -291,7 +291,7 @@ internal sealed class RoslynCompletionProvider
             window.Foreground = fgBrush;
         }
 
-        if (Application.Current.TryFindResource(ThemeResourceKeys.CompletionBorder) is Brush borderBrush)
+        if (ThemeBrushes.Get(ThemeResourceKeys.CompletionBorder) is Brush borderBrush)
         {
             window.BorderBrush = borderBrush;
             window.BorderThickness = new Thickness(1);
@@ -413,7 +413,7 @@ internal sealed class RoslynCompletionData : ICompletionData
                 MaxWidth = 500
             };
 
-            if (Application.Current.TryFindResource(ThemeResourceKeys.TooltipBackground) is Brush bgBrush)
+            if (ThemeBrushes.Get(ThemeResourceKeys.TooltipBackground) is Brush bgBrush)
             {
                 border.Background = bgBrush;
             }
@@ -425,7 +425,7 @@ internal sealed class RoslynCompletionData : ICompletionData
                 MaxWidth = 480
             };
 
-            if (Application.Current.TryFindResource(ThemeResourceKeys.TooltipForeground) is Brush fgBrush)
+            if (ThemeBrushes.Get(ThemeResourceKeys.TooltipForeground) is Brush fgBrush)
             {
                 textBlock.Foreground = fgBrush;
             }

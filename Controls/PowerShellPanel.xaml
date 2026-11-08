@@ -4,8 +4,9 @@
              xmlns:terminal="clr-namespace:Microsoft.Terminal.Wpf;assembly=Microsoft.Terminal.Wpf"
              IsVisibleChanged="PowerShellPanel_IsVisibleChanged"
              PreviewMouseDown="PowerShellPanel_PreviewMouseDown"
+             Background="{DynamicResource TerminalBackground}"
              KeyboardNavigation.TabNavigation="Contained">
-    <DockPanel Background="#FF0C0C0C">
+    <DockPanel Background="{DynamicResource TerminalBackground}">
         <Border DockPanel.Dock="Top" Padding="8,5"
                 Background="{DynamicResource AiChatHeaderBackground}"
                 BorderBrush="{DynamicResource AiChatBorder}" BorderThickness="0,0,0,1">

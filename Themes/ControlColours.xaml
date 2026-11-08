@@ -19,17 +19,17 @@
     <SolidColorBrush x:Key="Button.MouseOver.Border" Color="{DynamicResource AColour.Tone5.Border.MouseOver}"/>
     <SolidColorBrush x:Key="Button.Pressed.Background" Color="{DynamicResource AColour.Tone5.Background.MouseDown}"/>
     <SolidColorBrush x:Key="Button.Pressed.Border" Color="{DynamicResource AColour.Tone5.Border.MouseDown}"/>
-    <SolidColorBrush x:Key="Button.Disabled.Background" Color="{DynamicResource AColour.Tone5.Background.Disabled}"/>
-    <SolidColorBrush x:Key="Button.Disabled.Border" Color="{DynamicResource AColour.Tone5.Border.Disabled}"/>
+    <SolidColorBrush x:Key="Button.Disabled.Background" Color="{DynamicResource ControlBackground}"/>
+    <SolidColorBrush x:Key="Button.Disabled.Border" Color="{DynamicResource ControlBorder}"/>
     <SolidColorBrush x:Key="Button.Static.Foreground" Color="{DynamicResource AColour.Foreground.Static}"/>
-    <SolidColorBrush x:Key="Button.Disabled.Foreground" Color="{DynamicResource AColour.Foreground.Disabled}"/>
+    <SolidColorBrush x:Key="Button.Disabled.Foreground" Color="{DynamicResource ControlDisabledForeground}"/>
     <SolidColorBrush x:Key="Button.Defaulted.Background" Color="{DynamicResource AColour.ColourfulGlyph.Static}"/>
     <SolidColorBrush x:Key="Button.Defaulted.Border" Color="{DynamicResource AColour.ColourfulGlyph.Disabled}"/>
     <SolidColorBrush x:Key="ToggleButton.IsChecked.Background" Color="{DynamicResource AColour.AccentTone2.Background.Static}"/>
     <SolidColorBrush x:Key="ToggleButton.IsChecked.Border" Color="{DynamicResource AColour.AccentTone2.Border.Static}"/>
-    <SolidColorBrush x:Key="ToggleButton.Pressed.IsChecked.Background" Color="{DynamicResource AColour.Tone6.Border.Selected}"/>
+    <SolidColorBrush x:Key="ToggleButton.Pressed.IsChecked.Background" Color="{DynamicResource ControlSelectionBackground}"/>
     <SolidColorBrush x:Key="ToggleButton.Pressed.IsChecked.Border" Color="{DynamicResource AColour.Tone6.Border.Selected}"/>
-    <SolidColorBrush x:Key="ToggleButton.MouseOver.IsChecked.Background" Color="{DynamicResource AColour.AccentTone1.Background.Static}"/>
+    <SolidColorBrush x:Key="ToggleButton.MouseOver.IsChecked.Background" Color="{DynamicResource ControlSelectionBackground}"/>
     <SolidColorBrush x:Key="ToggleButton.MouseOver.IsChecked.Border" Color="{DynamicResource AColour.AccentTone1.Border.Static}"/>
 
     <SolidColorBrush x:Key="ComboBox.Static.Background" Color="{DynamicResource AColour.Tone4.Background.Static}"/>
@@ -78,8 +78,8 @@
     <SolidColorBrush x:Key="TextBox.Static.Border" Color="{DynamicResource AColour.Tone4.Border.Static}"/>
     <SolidColorBrush x:Key="TextBox.MouseOver.Border" Color="{DynamicResource AColour.Tone4.Border.MouseOver}"/>
     <SolidColorBrush x:Key="TextBox.Focus.Border" Color="{DynamicResource AColour.ColourfulGlyph.Static}"/>
-    <SolidColorBrush x:Key="TextBox.Selection.Inactive" Color="{DynamicResource AColour.ColourfulGlyph.Selected.Inactive}"/>
-    <SolidColorBrush x:Key="TextBox.Selection" Color="{DynamicResource AColour.ColourfulGlyph.Selected}"/>
+    <SolidColorBrush x:Key="TextBox.Selection.Inactive" Color="{DynamicResource EditorInactiveSelectionBackground}"/>
+    <SolidColorBrush x:Key="TextBox.Selection" Color="{DynamicResource EditorSelectionBackground}"/>
 
     <SolidColorBrush x:Key="ListBox.Static.Background" Color="{DynamicResource AColour.Tone4.Background.Static}"/>
     <SolidColorBrush x:Key="ListBox.Static.Border" Color="{DynamicResource AColour.Tone4.Border.Static}"/>
@@ -186,17 +186,17 @@
     <Thickness x:Key="MenuItem.TopLevelItem.Static.BorderThickness" Left="0" Top="0" Right="0" Bottom="0"/>
     <Thickness x:Key="MenuItem.SubLevelItem.Static.BorderThickness" Left="0" Top="1" Right="0" Bottom="1"/>
     <SolidColorBrush x:Key="Menu.Static.Background" Color="Transparent"/>
-    <SolidColorBrush x:Key="MenuItem.Static.Background" Color="{DynamicResource AColour.Tone5.Background.Static}"/>
-    <SolidColorBrush x:Key="MenuItem.IconBar.Static.Background" Color="{DynamicResource AColour.Tone6.Background.Static}"/>
-    <SolidColorBrush x:Key="MenuItem.IconBar.Static.Border" Color="{DynamicResource AColour.Tone6.Border.Static}"/>
-    <SolidColorBrush x:Key="MenuItem.Square.Static.Background" Color="{DynamicResource AColour.Tone6.Background.Static}"/>
-    <SolidColorBrush x:Key="MenuItem.Square.Static.Border" Color="{DynamicResource AColour.Tone8.Border.Static}"/>
-    <SolidColorBrush x:Key="MenuItem.MouseOver.Background" Color="{DynamicResource AColour.Tone3.Background.Static}"/>
-    <SolidColorBrush x:Key="MenuItem.MouseOver.Border" Color="{DynamicResource AColour.Tone5.Border.MouseOver}"/>
-    <SolidColorBrush x:Key="MenuItem.Disabled.Background" Color="{DynamicResource AColour.Tone5.Background.MouseOver}"/>
-    <SolidColorBrush x:Key="Popup.Static.Background" Color="{DynamicResource AColour.Tone5.Background.Static}"/>
-    <SolidColorBrush x:Key="Popup.Static.Border" Color="{DynamicResource AColour.Tone7.Border.Static}"/>
-    <SolidColorBrush x:Key="Popup.Static.Foreground" Color="{DynamicResource AColour.Foreground.Static}"/>
+    <SolidColorBrush x:Key="MenuItem.Static.Background" Color="{DynamicResource MenuPopupBackground}"/>
+    <SolidColorBrush x:Key="MenuItem.IconBar.Static.Background" Color="{DynamicResource MenuPopupBackground}"/>
+    <SolidColorBrush x:Key="MenuItem.IconBar.Static.Border" Color="{DynamicResource MenuPopupBorder}"/>
+    <SolidColorBrush x:Key="MenuItem.Square.Static.Background" Color="{DynamicResource MenuPopupBackground}"/>
+    <SolidColorBrush x:Key="MenuItem.Square.Static.Border" Color="{DynamicResource MenuPopupBorder}"/>
+    <SolidColorBrush x:Key="MenuItem.MouseOver.Background" Color="{DynamicResource ControlHoverBackground}"/>
+    <SolidColorBrush x:Key="MenuItem.MouseOver.Border" Color="{DynamicResource MenuPopupBorder}"/>
+    <SolidColorBrush x:Key="MenuItem.Disabled.Background" Color="{DynamicResource MenuPopupBackground}"/>
+    <SolidColorBrush x:Key="Popup.Static.Background" Color="{DynamicResource MenuPopupBackground}"/>
+    <SolidColorBrush x:Key="Popup.Static.Border" Color="{DynamicResource MenuPopupBorder}"/>
+    <SolidColorBrush x:Key="Popup.Static.Foreground" Color="{DynamicResource MenuForeground}"/>
     <SolidColorBrush x:Key="Popup.Disabled.Background" Color="{DynamicResource AColour.Tone4.Background.Disabled}"/>
     <SolidColorBrush x:Key="Popup.Disabled.Border" Color="{DynamicResource AColour.Tone4.Border.Disabled}"/>
     <SolidColorBrush x:Key="Popup.Disabled.Foreground" Color="{DynamicResource AColour.Foreground.Disabled}"/>

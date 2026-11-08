@@ -213,13 +213,5 @@ internal sealed class LightBulbMargin : AbstractMargin
         return null;
     }
 
-    private static Brush ResolveGlyphBrush()
-    {
-        if (Application.Current.TryFindResource(ThemeResourceKeys.DiagnosticWarningForeground) is Brush themeBrush)
-        {
-            return themeBrush;
-        }
-
-        return Brushes.Gold;
-    }
+    private static Brush ResolveGlyphBrush() => ThemeBrushes.Get(ThemeResourceKeys.DiagnosticWarningForeground);
 }

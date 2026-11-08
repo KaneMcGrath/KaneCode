@@ -104,7 +104,7 @@ internal sealed class RoslynDiagnosticRenderer : IBackgroundRenderer
             return null;
         }
 
-        return Application.Current.TryFindResource(key) as Brush;
+        return ThemeBrushes.Get(key);
     }
 }
 

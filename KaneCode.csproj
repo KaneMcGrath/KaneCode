@@ -61,6 +61,12 @@
     <PackageReference Include="SkiaSharp.Views.WPF" Version="4.151.2" />
   </ItemGroup>
   <ItemGroup>
+    <!-- Trusted palette definitions are also read as data to materialize aliases without WPF resource caching. -->
+    <Page Remove="Themes\*Brushes.xaml;Themes\ControlColours.xaml" />
+    <EmbeddedResource Include="Themes\*Brushes.xaml" />
+    <EmbeddedResource Include="Themes\ControlColours.xaml" />
+  </ItemGroup>
+  <ItemGroup>
     <Resource Include="Icons\KaneCode.ico">
       <CopyToOutputDirectory>Never</CopyToOutputDirectory>
     </Resource>

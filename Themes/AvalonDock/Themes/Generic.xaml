@@ -1278,10 +1278,14 @@
     </DataTemplate>
 
     <DataTemplate x:Key="AvalonDockThemeVs2013AnchorableTitleTemplate">
-        <TextBlock
-			VerticalAlignment="Center"
-			Text="{Binding Title}"
-			TextTrimming="CharacterEllipsis" />
+        <TextBlock x:Name="PaneCaption" VerticalAlignment="Center" Text="{Binding Title}"
+                   Foreground="{DynamicResource {x:Static reskeys:ResourceKeys.ToolWindowCaptionInactiveText}}"
+                   TextTrimming="CharacterEllipsis" />
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding IsActive}" Value="True">
+                <Setter TargetName="PaneCaption" Property="Foreground" Value="{DynamicResource {x:Static reskeys:ResourceKeys.ToolWindowCaptionActiveText}}" />
+            </DataTrigger>
+        </DataTemplate.Triggers>
     </DataTemplate>
 
     <DataTemplate x:Key="AvalonDockThemeVs2013IconContentTemplate">

@@ -29,6 +29,16 @@ public partial class PowerShellPanel : UserControl, IDisposable
         InitializeComponent();
     }
 
+    protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.Property == BackgroundProperty && _hasActivated && !_disposed)
+            ApplyTheme();
+    }
+
+    private static Color ThemeColor(string key) =>
+        ((SolidColorBrush)Application.Current.FindResource(key)).Color;
+
     public void SetWorkingDirectory(string? workingDirectory)
     {
         if (string.IsNullOrWhiteSpace(workingDirectory) || !Directory.Exists(workingDirectory))
@@ -186,24 +196,19 @@ public partial class PowerShellPanel : UserControl, IDisposable
 
     private void ApplyTheme()
     {
-        TerminalHost.SetTheme(CreateTerminalTheme(), "Cascadia Mono", 13, Color.FromRgb(12, 12, 12));
+        TerminalHost.SetTheme(CreateTerminalTheme(), "Cascadia Mono", 13, ThemeColor("TerminalBackground"));
     }
 
     private static TerminalTheme CreateTerminalTheme()
     {
         return new TerminalTheme
         {
-            DefaultBackground = EasyTerminalControl.ColorToVal(Color.FromRgb(12, 12, 12)),
-            DefaultForeground = EasyTerminalControl.ColorToVal(Color.FromRgb(204, 204, 204)),
-            DefaultSelectionBackground = EasyTerminalControl.ColorToVal(Color.FromRgb(38, 79, 120)),
+            DefaultBackground = EasyTerminalControl.ColorToVal(ThemeColor("TerminalBackground")),
+            DefaultForeground = EasyTerminalControl.ColorToVal(ThemeColor("TerminalForeground")),
+            DefaultSelectionBackground = EasyTerminalControl.ColorToVal(ThemeColor("TerminalSelectionBackground")),
             CursorStyle = CursorStyle.BlinkingBar,
-            ColorTable =
-            [
-                0x0C0C0C, 0x1F0FC5, 0x0EA113, 0x009CC1,
-                0xDA3700, 0x981788, 0xDD963A, 0xCCCCCC,
-                0x767676, 0x5648E7, 0x0CC616, 0xA5F1F9,
-                0xFF783B, 0x9E00B4, 0xD6D661, 0xF2F2F2
-            ]
+            ColorTable = Enumerable.Range(0, 16)
+                .Select(index => EasyTerminalControl.ColorToVal(ThemeColor($"TerminalAnsi{index}"))).ToArray()
         };
     }
 
