@@ -79,8 +79,11 @@ public partial class OptionsView : UserControl
         }
 
         // Set the theme combo to match the current theme
+        ThemesEditor.Initialize(_themeManager);
+        ThemesEditor.ThemeSaved += () => ThemeComboBox.SelectedItem = _themeManager.CurrentTheme;
         ThemeComboBox.ItemsSource = _themeManager.AvailableThemes;
         ThemeComboBox.SelectedItem = _themeManager.CurrentTheme;
+        ThemesEditor.SelectTheme(_themeManager.CurrentTheme);
 
         // Bind the hotkeys page to its view model
         HotkeysPageBorder.DataContext = _hotkeyViewModel;
@@ -215,6 +218,7 @@ public partial class OptionsView : UserControl
         if (theme is not null)
         {
             _themeManager.CurrentTheme = theme;
+            ThemesEditor.SelectTheme(theme);
         }
     }
 

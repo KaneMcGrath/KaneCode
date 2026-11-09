@@ -17,6 +17,17 @@ public sealed class ThemeManager : INotifyPropertyChanged
             new ThemeOption("Light", "Light"),
             new ThemeOption("Blue", "Blue")
         };
+        foreach (KaneCode.Services.GeneralSettingsManager.CustomThemeDto saved in KaneCode.Services.GeneralSettingsManager.LoadCustomThemes())
+        {
+            try
+            {
+                ThemeOption theme = new ThemeOption(saved.Name, saved.BaseTheme, saved.Colors, false);
+                _ = new ThemeResources(theme);
+                if (!AvailableThemes.Any(existing => string.Equals(existing.DisplayName, theme.DisplayName, StringComparison.OrdinalIgnoreCase)))
+                    AvailableThemes.Add(theme);
+            }
+            catch (Exception exception) when (exception is ArgumentException or FormatException or InvalidOperationException) { }
+        }
         _currentTheme = AvailableThemes[0];
     }
 

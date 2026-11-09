@@ -1,0 +1,59 @@
+<UserControl x:Class="KaneCode.Controls.ColorPicking.ColorPicker"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" MinWidth="340">
+ <UserControl.Resources>
+  <DrawingBrush x:Key="Checker" TileMode="Tile" Viewport="0,0,12,12" ViewportUnits="Absolute">
+   <DrawingBrush.Drawing><DrawingGroup>
+    <GeometryDrawing Brush="#EEEEEE" Geometry="M0,0 H12 V12 H0 Z"/>
+    <GeometryDrawing Brush="#BBBBBB" Geometry="M0,0 H6 V6 H0 Z M6,6 H12 V12 H6 Z"/>
+   </DrawingGroup></DrawingBrush.Drawing>
+  </DrawingBrush>
+ </UserControl.Resources>
+ <StackPanel>
+  <Grid Height="240" Margin="0,0,0,12">
+   <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="42"/></Grid.ColumnDefinitions>
+   <Grid x:Name="SvArea" Focusable="True" Cursor="Cross" ClipToBounds="True" Margin="0,0,12,0"
+    AutomationProperties.Name="Saturation and brightness. Use arrow keys to adjust."
+    MouseLeftButtonDown="SvDown" MouseMove="SvMove" MouseLeftButtonUp="SvUp" KeyDown="SvKeyDown" SizeChanged="SvSizeChanged">
+    <Border x:Name="HueBackground"/>
+    <Border><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="White" Offset="0"/><GradientStop Color="#00FFFFFF" Offset="1"/></LinearGradientBrush></Border.Background></Border>
+    <Border><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#00000000" Offset="0"/><GradientStop Color="Black" Offset="1"/></LinearGradientBrush></Border.Background></Border>
+    <Canvas IsHitTestVisible="False"><Grid x:Name="SvMarker" Width="14" Height="14"><Ellipse Stroke="Black" StrokeThickness="3"/><Ellipse Stroke="White" StrokeThickness="1" Margin="1"/></Grid></Canvas>
+   </Grid>
+   <Grid Grid.Column="1" x:Name="HueArea" Background="Transparent" Focusable="True" Cursor="Hand"
+    MouseLeftButtonDown="HueDown" MouseMove="HueMove" MouseLeftButtonUp="HueUp" KeyDown="HueKeyDown"
+    AutomationProperties.Name="Hue. Use up and down arrow keys to adjust.">
+    <Border Margin="10,0" BorderBrush="#777777" BorderThickness="1"><Border.Background>
+     <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+      <GradientStop Color="Red" Offset="0"/><GradientStop Color="Yellow" Offset="0.166667"/><GradientStop Color="Lime" Offset="0.333333"/>
+      <GradientStop Color="Cyan" Offset="0.5"/><GradientStop Color="Blue" Offset="0.666667"/><GradientStop Color="Magenta" Offset="0.833333"/><GradientStop Color="Red" Offset="1"/>
+     </LinearGradientBrush></Border.Background></Border>
+    <Slider x:Name="Hue" Orientation="Vertical" IsDirectionReversed="True" IsMoveToPointEnabled="True" Minimum="0" Maximum="360" SmallChange="1" LargeChange="30" ValueChanged="HueChanged" IsHitTestVisible="False" Focusable="False" AutomationProperties.Name="Hue">
+     <Slider.Template><ControlTemplate TargetType="Slider"><Track x:Name="PART_Track" Orientation="Vertical" IsDirectionReversed="True">
+      <Track.Thumb><Thumb Height="8" Cursor="Hand"><Thumb.Template><ControlTemplate TargetType="Thumb"><Border BorderBrush="White" BorderThickness="2" Background="#33000000"/></ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
+      <Track.DecreaseRepeatButton><RepeatButton Command="Slider.DecreaseLarge" Opacity="0"/></Track.DecreaseRepeatButton>
+      <Track.IncreaseRepeatButton><RepeatButton Command="Slider.IncreaseLarge" Opacity="0"/></Track.IncreaseRepeatButton>
+     </Track></ControlTemplate></Slider.Template>
+    </Slider>
+   </Grid>
+  </Grid>
+  <Grid Margin="0,0,0,12">
+   <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+   <StackPanel Margin="0,0,6,0"><TextBlock Text="Previous" Margin="0,0,0,4"/><Border Background="{StaticResource Checker}"><Button x:Name="Previous" Height="34" Click="Previous_Click" ToolTip="Restore previous color"/></Border></StackPanel>
+   <StackPanel Grid.Column="1" Margin="6,0,0,0"><TextBlock Text="Current" Margin="0,0,0,4"/><Border Background="{StaticResource Checker}"><Border x:Name="Current" Height="34"/></Border></StackPanel>
+  </Grid>
+  <DockPanel Margin="0,0,0,4"><TextBlock Text="Hex" Width="62" VerticalAlignment="Center"/><TextBox x:Name="Hex" TextChanged="HexChanged" ToolTip="#RRGGBB or #AARRGGBB" FontFamily="Consolas"/></DockPanel>
+  <TextBlock x:Name="HexError" Text="Enter #RRGGBB or #AARRGGBB" Foreground="#E05A47" Visibility="Collapsed" Margin="62,0,0,4"/>
+  <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="62"/><ColumnDefinition/><ColumnDefinition Width="52"/></Grid.ColumnDefinitions>
+   <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+   <TextBlock Text="Red" VerticalAlignment="Center"/><Slider Grid.Column="1" x:Name="Red" Maximum="255" TickFrequency="1" IsSnapToTickEnabled="True" ValueChanged="RgbChanged" AutomationProperties.Name="Red"/><TextBox Grid.Column="2" x:Name="RedInput" Tag="Red" Text="{Binding Value, ElementName=Red, Mode=OneWay, StringFormat=F0}" TextAlignment="Right" Margin="4,1,0,1" LostKeyboardFocus="ChannelInputLostFocus" KeyDown="ChannelInputKeyDown" ToolTip="Enter a whole number from 0 to 255" AutomationProperties.Name="Red value"/>
+   <TextBlock Grid.Row="1" Text="Green" VerticalAlignment="Center"/><Slider Grid.Row="1" Grid.Column="1" x:Name="Green" Maximum="255" TickFrequency="1" IsSnapToTickEnabled="True" ValueChanged="RgbChanged" AutomationProperties.Name="Green"/><TextBox Grid.Row="1" Grid.Column="2" x:Name="GreenInput" Tag="Green" Text="{Binding Value, ElementName=Green, Mode=OneWay, StringFormat=F0}" TextAlignment="Right" Margin="4,1,0,1" LostKeyboardFocus="ChannelInputLostFocus" KeyDown="ChannelInputKeyDown" ToolTip="Enter a whole number from 0 to 255" AutomationProperties.Name="Green value"/>
+   <TextBlock Grid.Row="2" Text="Blue" VerticalAlignment="Center"/><Slider Grid.Row="2" Grid.Column="1" x:Name="Blue" Maximum="255" TickFrequency="1" IsSnapToTickEnabled="True" ValueChanged="RgbChanged" AutomationProperties.Name="Blue"/><TextBox Grid.Row="2" Grid.Column="2" x:Name="BlueInput" Tag="Blue" Text="{Binding Value, ElementName=Blue, Mode=OneWay, StringFormat=F0}" TextAlignment="Right" Margin="4,1,0,1" LostKeyboardFocus="ChannelInputLostFocus" KeyDown="ChannelInputKeyDown" ToolTip="Enter a whole number from 0 to 255" AutomationProperties.Name="Blue value"/>
+   <TextBlock Grid.Row="3" Text="Opacity" VerticalAlignment="Center"/><Slider Grid.Row="3" Grid.Column="1" x:Name="Alpha" Maximum="255" TickFrequency="1" IsSnapToTickEnabled="True" ValueChanged="RgbChanged" AutomationProperties.Name="Opacity"/><TextBox Grid.Row="3" Grid.Column="2" x:Name="AlphaInput" Tag="Alpha" Text="{Binding Value, ElementName=Alpha, Mode=OneWay, StringFormat=F0}" TextAlignment="Right" Margin="4,1,0,1" LostKeyboardFocus="ChannelInputLostFocus" KeyDown="ChannelInputKeyDown" ToolTip="Enter a whole number from 0 to 255" AutomationProperties.Name="Opacity value"/>
+  </Grid>
+  <TextBlock Text="Recent colors" Margin="0,12,0,6"/>
+  <ItemsControl x:Name="History"><ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+   <ItemsControl.ItemTemplate><DataTemplate><Border Background="{StaticResource Checker}" Margin="0,0,6,6"><Button Width="28" Height="28" Click="Recent_Click" ToolTip="{Binding}" AutomationProperties.Name="{Binding}"><Button.Background><SolidColorBrush Color="{Binding}"/></Button.Background></Button></Border></DataTemplate></ItemsControl.ItemTemplate>
+  </ItemsControl>
+ </StackPanel>
+</UserControl>

@@ -7,16 +7,18 @@ namespace KaneCode.Theming;
 /// The identity and overrides can be serialized by a future theme editor; no user XAML is needed.</summary>
 public sealed record ThemeOption
 {
+    public bool IsPreset { get; }
     public string DisplayName { get; }
     public string BaseTheme { get; }
     public IReadOnlyDictionary<string, string> Colors { get; }
     public Theme AvalonDockTheme { get; } = new AppDockTheme();
 
-    public ThemeOption(string displayName, string baseTheme, IReadOnlyDictionary<string, string>? colors = null)
+    public ThemeOption(string displayName, string baseTheme, IReadOnlyDictionary<string, string>? colors = null, bool isPreset = true)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(displayName);
         if (baseTheme is not ("Dark" or "Light" or "Blue"))
             throw new ArgumentException("Unknown built-in palette.", nameof(baseTheme));
+        IsPreset = isPreset;
         DisplayName = displayName;
         BaseTheme = baseTheme;
         Colors = new ReadOnlyDictionary<string, string>(colors is null

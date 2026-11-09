@@ -17,6 +17,8 @@ public sealed class ThemeResourcesTests
             string[] keys = palette.ColorRoles.Select(role => role.Key).OrderBy(key => key, StringComparer.Ordinal).ToArray();
             if (expected is not null) Assert.Equal(expected, keys);
             expected = keys;
+            foreach (ThemeColorRole role in palette.ColorRoles)
+                _ = palette.GetColor(role.Key);
             Assert.Contains("TextBox.Selection", keys);
             Assert.Contains("Dock.MenuBackgroundKey", keys);
             foreach (System.Reflection.FieldInfo field in typeof(AvalonDock.Themes.VS2013.Themes.Menu.MenuKeys)

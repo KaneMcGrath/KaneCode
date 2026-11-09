@@ -72,6 +72,19 @@ public sealed class ThemeResources : ResourceDictionary
             this[accentBrushKey] = new SolidColorBrush((Color)this[accentColorKey]);
     }
 
+    public Color GetColor(string role)
+    {
+        object key = role;
+        if (role.StartsWith("Dock.", StringComparison.Ordinal))
+        {
+            Dictionary<string, object> keys = new Dictionary<string, object>(StringComparer.Ordinal);
+            foreach (ResourceDictionary dictionary in MergedDictionaries) CollectDockKeys(dictionary, keys);
+            key = keys[role];
+        }
+        object value = this[key];
+        return value is Color color ? color : ((SolidColorBrush)value).Color;
+    }
+
     private object Resolve(string key, Dictionary<string, XElement> definitions,
         IReadOnlyDictionary<string, string> overrides, HashSet<string> visiting)
     {

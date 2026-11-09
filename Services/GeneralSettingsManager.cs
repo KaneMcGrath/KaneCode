@@ -59,6 +59,26 @@ internal static class GeneralSettingsManager
         SaveDto(dto);
     }
 
+    public static List<CustomThemeDto> LoadCustomThemes() => LoadDto()?.CustomThemes ?? new List<CustomThemeDto>();
+
+    public static void SaveCustomThemes(IEnumerable<KaneCode.Theming.ThemeOption> themes)
+    {
+        GeneralSettingsDto dto = LoadDto() ?? new GeneralSettingsDto();
+        dto.CustomThemes = themes.Where(theme => !theme.IsPreset).Select(theme => new CustomThemeDto
+        {
+            Name = theme.DisplayName, BaseTheme = theme.BaseTheme,
+            Colors = new Dictionary<string, string>(theme.Colors)
+        }).ToList();
+        SaveDto(dto);
+    }
+
+    public sealed class CustomThemeDto
+    {
+        public string Name { get; set; } = string.Empty;
+        public string BaseTheme { get; set; } = "Dark";
+        public Dictionary<string, string> Colors { get; set; } = new Dictionary<string, string>();
+    }
+
     public static bool LoadSaveAiConversations() => LoadDto()?.SaveAiConversations ?? true;
 
     public static void SaveAiConversations(bool enabled)
@@ -138,6 +158,8 @@ internal static class GeneralSettingsManager
         public string DefaultProjectFolder { get; set; } = string.Empty;
 
         public string? ThemeName { get; set; }
+
+        public List<CustomThemeDto> CustomThemes { get; set; } = new List<CustomThemeDto>();
 
         public bool SaveAiConversations { get; set; } = true;
 
