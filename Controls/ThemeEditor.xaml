@@ -1,34 +1,96 @@
 <UserControl x:Class="KaneCode.Controls.ThemeEditor"
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
- xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:local="clr-namespace:KaneCode.Controls">
+ <UserControl.Resources>
+  <Style x:Key="ColorLeafStyle" TargetType="TreeViewItem" BasedOn="{StaticResource TreeViewItemStretchedContent}">
+   <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+  </Style>
+  <DataTemplate DataType="{x:Type local:ThemeColorEntry}" x:Key="ColorRow">
+   <Grid Margin="0,3" ToolTip="{Binding Description}">
+    <Grid.ColumnDefinitions><ColumnDefinition Width="*" MinWidth="210"/><ColumnDefinition Width="140"/><ColumnDefinition Width="48"/></Grid.ColumnDefinitions>
+    <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+     <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+     <TextBlock Text="{Binding Category}" FontSize="11" Foreground="{DynamicResource PanelHeaderForeground}" />
+    </StackPanel>
+    <TextBox Grid.Column="1" Margin="0,0,8,0" VerticalAlignment="Center" Text="{Binding Value, UpdateSourceTrigger=PropertyChanged, ValidatesOnDataErrors=True}" AutomationProperties.Name="{Binding Name}" ToolTip="Enter a color name, #RRGGBB, or #AARRGGBB." />
+    <Button Grid.Column="2" Click="PickColor_Click" Padding="4" VerticalAlignment="Center" Cursor="Hand" ToolTip="Choose color" AutomationProperties.Name="{Binding Name}">
+     <Border Width="24" Height="18" Background="{Binding Swatch}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1" />
+    </Button>
+   </Grid>
+  </DataTemplate>
+  <HierarchicalDataTemplate DataType="{x:Type local:ThemeColorGroup}" ItemsSource="{Binding Children}" ItemContainerStyle="{StaticResource ColorLeafStyle}">
+   <Grid Margin="0,5">
+    <Grid.ColumnDefinitions><ColumnDefinition Width="*" MinWidth="210"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+    <StackPanel Margin="0,0,12,0">
+     <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" />
+     <TextBlock Text="{Binding Summary}" FontSize="11" Foreground="{DynamicResource PanelHeaderForeground}" />
+    </StackPanel>
+    <Button Grid.Column="1" Click="PickGroup_Click" Padding="6,4" VerticalAlignment="Center" ToolTip="{Binding EditHelp}" AutomationProperties.Name="{Binding EditLabel}">
+     <StackPanel Orientation="Horizontal">
+      <Border Width="24" Height="18" Background="{Binding Swatch}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1" Margin="0,0,6,0" />
+      <TextBlock Text="{Binding EditLabel}" />
+     </StackPanel>
+    </Button>
+   </Grid>
+  </HierarchicalDataTemplate>
+  <DataTemplate DataType="{x:Type local:ThemeColorEntry}">
+   <ContentControl Content="{Binding}" ContentTemplate="{StaticResource ColorRow}" />
+  </DataTemplate>
+ </UserControl.Resources>
  <DockPanel>
   <StackPanel DockPanel.Dock="Top" Margin="0,12,0,12">
    <TextBlock Text="Themes editor" FontSize="16" Foreground="{DynamicResource WindowForeground}" />
-   <TextBlock Text="Click a swatch to choose a color. Editing a built-in preset creates a custom copy." TextWrapping="Wrap" Margin="0,6" Foreground="{DynamicResource PanelForeground}" />
+   <TextBlock Text="Choose a swatch or enter a color value. Editing a built-in preset creates a custom copy." TextWrapping="Wrap" Margin="0,6" Foreground="{DynamicResource PanelForeground}" />
    <WrapPanel>
     <TextBox x:Name="ThemeName" Width="200" Margin="0,0,8,0" ToolTip="Custom theme name" />
     <Button Content="Create copy" Click="CreateCopy_Click" Padding="10,4" Margin="0,0,8,0" />
     <Button x:Name="SaveButton" Content="Save changes" Click="Save_Click" Padding="10,4" />
    </WrapPanel>
    <TextBlock x:Name="Status" TextWrapping="Wrap" Margin="0,6,0,0" Foreground="{DynamicResource WindowForeground}" />
+   <Label Target="{Binding ElementName=ColorSearch}" Content="_Search colors" Padding="0" Margin="0,12,0,4" />
+   <DockPanel>
+    <Button DockPanel.Dock="Right" Content="Clear" Click="ClearSearch_Click" Margin="8,0,0,0" Padding="8,2" />
+    <TextBox x:Name="ColorSearch" TextChanged="Search_TextChanged" KeyDown="Search_KeyDown" AutomationProperties.Name="Search colors" ToolTip="Search names, resource keys, categories, groups, hex values, or RGB channels. Combine words in any order. Escape clears the search." />
+   </DockPanel>
+   <TextBlock Text="Search across categories: try ‘editor selection’, ‘hover’, ‘text’, or a hex color." Margin="0,4,0,0" TextWrapping="Wrap" Foreground="{DynamicResource PanelHeaderForeground}" />
+   <TextBlock x:Name="SearchSummary" Margin="0,4,0,0" AutomationProperties.LiveSetting="Polite" />
   </StackPanel>
   <Grid>
-   <Grid.ColumnDefinitions><ColumnDefinition Width="*" MinWidth="260"/><ColumnDefinition Width="6"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-   <ListView x:Name="ColorList" ScrollViewer.HorizontalScrollBarVisibility="Auto">
-    <ListView.View><GridView>
-     <GridViewColumn Header="Color" Width="270" DisplayMemberBinding="{Binding Key}" />
-     <GridViewColumn Header="Value" Width="150"><GridViewColumn.CellTemplate><DataTemplate>
-      <TextBox Width="125" Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" IsReadOnly="{Binding IsReadOnly}" />
-     </DataTemplate></GridViewColumn.CellTemplate></GridViewColumn>
-     <GridViewColumn Header="Pick" Width="60"><GridViewColumn.CellTemplate><DataTemplate>
-      <Button Click="PickColor_Click" Padding="4" Cursor="Hand" ToolTip="Choose color" AutomationProperties.Name="Choose color">
-       <Border Width="24" Height="18" Background="{Binding Swatch}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1" />
-      </Button>
-     </DataTemplate></GridViewColumn.CellTemplate></GridViewColumn>
-    </GridView></ListView.View>
-   </ListView>
+   <Grid.ColumnDefinitions><ColumnDefinition Width="3*" MinWidth="360"/><ColumnDefinition Width="6"/><ColumnDefinition Width="*" MinWidth="190"/></Grid.ColumnDefinitions>
+   <TabControl>
+    <TabItem Header="All Colors">
+     <ListBox x:Name="ColorList" ItemTemplate="{StaticResource ColorRow}" SelectionChanged="ColorList_SelectionChanged" ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
+      <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}"><Setter Property="HorizontalContentAlignment" Value="Stretch"/></Style></ListBox.ItemContainerStyle>
+     </ListBox>
+    </TabItem>
+    <TabItem Header="Color Groups">
+     <DockPanel>
+      <TextBlock DockPanel.Dock="Top" Margin="8" TextWrapping="Wrap" Foreground="{DynamicResource PanelForeground}" Text="Groups share similar colors across Dark, Light, and Blue. Expand to edit individually. Group edits set every member to the chosen color, including hidden search results." />
+      <TreeView x:Name="GroupTree" SelectedItemChanged="GroupTree_SelectedItemChanged" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
+       <TreeView.ItemContainerStyle>
+        <Style TargetType="TreeViewItem" BasedOn="{StaticResource TreeViewItemStretchedContent}">
+         <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
+         <Style.Triggers><DataTrigger Binding="{Binding Children.Count}" Value="0"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers>
+        </Style>
+       </TreeView.ItemContainerStyle>
+      </TreeView>
+     </DockPanel>
+    </TabItem>
+   </TabControl>
    <GridSplitter Grid.Column="1" Width="6" HorizontalAlignment="Stretch" Background="{DynamicResource SplitterBackground}" />
-   <Border Grid.Column="2" Background="{DynamicResource PanelBackground}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1" />
+   <Border Grid.Column="2" Background="{DynamicResource PanelBackground}" BorderBrush="{DynamicResource ControlBorder}" BorderThickness="1" Padding="12">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+     <StackPanel>
+      <TextBlock Text="Color details" FontSize="15" Margin="0,0,0,12" />
+      <TextBlock x:Name="DetailName" Text="Select a color or group to learn more." FontWeight="SemiBold" TextWrapping="Wrap" />
+      <TextBlock x:Name="DetailDescription" Margin="0,8,0,0" TextWrapping="Wrap" />
+      <TextBlock x:Name="DetailKey" Margin="0,12,0,0" TextWrapping="Wrap" Foreground="{DynamicResource PanelHeaderForeground}" />
+      <TextBlock x:Name="DetailPreset" Margin="0,8,0,0" TextWrapping="Wrap" />
+      <TextBlock x:Name="DetailGroup" Margin="0,8,0,0" TextWrapping="Wrap" />
+     </StackPanel>
+    </ScrollViewer>
+   </Border>
   </Grid>
  </DockPanel>
 </UserControl>
