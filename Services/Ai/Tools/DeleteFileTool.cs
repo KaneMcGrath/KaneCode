@@ -15,7 +15,7 @@ internal sealed class DeleteFileTool : IAgentTool
             "properties": {
                 "filePath": {
                     "type": "string",
-                    "description": "The path to the file to delete. Can be absolute or relative to the loaded project root, but must stay inside the loaded project."
+                    "description": "The path to the file to delete. Use a project-relative path or an absolute path inside the project or an attached external context folder."
                 }
             },
             "required": ["filePath"]
@@ -24,10 +24,13 @@ internal sealed class DeleteFileTool : IAgentTool
 
     private readonly Func<string?> _projectRootProvider;
 
-    public DeleteFileTool(Func<string?> projectRootProvider)
+    private readonly ExternalContextDirectoryRegistry? _externalContextDirectoryRegistry;
+
+    public DeleteFileTool(Func<string?> projectRootProvider, ExternalContextDirectoryRegistry? externalContextDirectoryRegistry = null)
     {
         ArgumentNullException.ThrowIfNull(projectRootProvider);
         _projectRootProvider = projectRootProvider;
+        _externalContextDirectoryRegistry = externalContextDirectoryRegistry;
     }
 
     public string Name => "delete";
@@ -51,9 +54,11 @@ internal sealed class DeleteFileTool : IAgentTool
         string filePath = filePathElement.GetString()!.Trim();
         string resolvedPath;
 
+        IReadOnlyList<string>? externalRoots = _externalContextDirectoryRegistry?.GetAllowedDirectories();
+
         try
         {
-            resolvedPath = AgentToolPathResolver.ResolvePath(_projectRootProvider, filePath);
+            resolvedPath = AgentToolPathResolver.ResolvePath(_projectRootProvider, filePath, externalRoots);
         }
         catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or NotSupportedException or PathTooLongException)
         {

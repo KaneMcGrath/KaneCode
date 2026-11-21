@@ -15,11 +15,11 @@ internal sealed class RenamePathTool : IAgentTool
             "properties": {
                 "sourcePath": {
                     "type": "string",
-                    "description": "The existing file or directory path to rename. Can be absolute or relative to the loaded project root, but must stay inside the loaded project."
+                    "description": "The existing file or directory path to rename. Use a project-relative path or an absolute path inside the project or an attached external context folder."
                 },
                 "destinationPath": {
                     "type": "string",
-                    "description": "The new file or directory path. Can be absolute or relative to the loaded project root, but must stay inside the loaded project."
+                    "description": "The new file or directory path. Use a project-relative path or an absolute path inside the project or an attached external context folder."
                 }
             },
             "required": ["sourcePath", "destinationPath"]
@@ -28,17 +28,20 @@ internal sealed class RenamePathTool : IAgentTool
 
     private readonly Func<string?> _projectRootProvider;
 
-    public RenamePathTool(Func<string?> projectRootProvider)
+    private readonly ExternalContextDirectoryRegistry? _externalContextDirectoryRegistry;
+
+    public RenamePathTool(Func<string?> projectRootProvider, ExternalContextDirectoryRegistry? externalContextDirectoryRegistry = null)
     {
         ArgumentNullException.ThrowIfNull(projectRootProvider);
         _projectRootProvider = projectRootProvider;
+        _externalContextDirectoryRegistry = externalContextDirectoryRegistry;
     }
 
     public string Name => "rename_path";
 
     public string Category => "Write Files";
 
-    public string Description => "Rename or move a file or directory to a new path inside the loaded project.";
+    public string Description => "Rename or move a file or directory within the loaded project or attached external context folders.";
 
     public JsonElement ParametersSchema => Schema;
 
@@ -67,15 +70,23 @@ internal sealed class RenamePathTool : IAgentTool
             ? StringComparison.OrdinalIgnoreCase
             : StringComparison.Ordinal;
 
+        IReadOnlyList<string>? externalRoots = _externalContextDirectoryRegistry?.GetAllowedDirectories();
+
         try
         {
             projectRoot = AgentToolPathResolver.GetProjectRootDirectory(_projectRootProvider);
-            resolvedSourcePath = AgentToolPathResolver.ResolvePath(_projectRootProvider, sourcePath);
-            resolvedDestinationPath = AgentToolPathResolver.ResolvePath(_projectRootProvider, destinationPath);
+            resolvedSourcePath = AgentToolPathResolver.ResolvePath(_projectRootProvider, sourcePath, externalRoots);
+            resolvedDestinationPath = AgentToolPathResolver.ResolvePath(_projectRootProvider, destinationPath, externalRoots);
         }
         catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or NotSupportedException or PathTooLongException)
         {
             return Task.FromResult(ToolCallResult.Fail(ex.Message));
+        }
+
+        if (externalRoots?.Any(root => string.Equals(
+            Path.TrimEndingDirectorySeparator(resolvedSourcePath), Path.TrimEndingDirectorySeparator(root), pathComparison)) == true)
+        {
+            return Task.FromResult(ToolCallResult.Fail("An attached external context folder root cannot be renamed or deleted."));
         }
 
         if (string.Equals(

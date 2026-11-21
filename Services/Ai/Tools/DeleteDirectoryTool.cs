@@ -15,7 +15,7 @@ internal sealed class DeleteDirectoryTool : IAgentTool
             "properties": {
                 "directoryPath": {
                     "type": "string",
-                    "description": "The directory path to delete. Can be absolute or relative to the loaded project root, but must stay inside the loaded project."
+                    "description": "The directory path to delete. Use a project-relative path or an absolute path inside the project or an attached external context folder."
                 },
                 "recursive": {
                     "type": "boolean",
@@ -28,10 +28,13 @@ internal sealed class DeleteDirectoryTool : IAgentTool
 
     private readonly Func<string?> _projectRootProvider;
 
-    public DeleteDirectoryTool(Func<string?> projectRootProvider)
+    private readonly ExternalContextDirectoryRegistry? _externalContextDirectoryRegistry;
+
+    public DeleteDirectoryTool(Func<string?> projectRootProvider, ExternalContextDirectoryRegistry? externalContextDirectoryRegistry = null)
     {
         ArgumentNullException.ThrowIfNull(projectRootProvider);
         _projectRootProvider = projectRootProvider;
+        _externalContextDirectoryRegistry = externalContextDirectoryRegistry;
     }
 
     public string Name => "delete_directory";
@@ -62,14 +65,22 @@ internal sealed class DeleteDirectoryTool : IAgentTool
             ? StringComparison.OrdinalIgnoreCase
             : StringComparison.Ordinal;
 
+        IReadOnlyList<string>? externalRoots = _externalContextDirectoryRegistry?.GetAllowedDirectories();
+
         try
         {
             projectRoot = AgentToolPathResolver.GetProjectRootDirectory(_projectRootProvider);
-            resolvedPath = AgentToolPathResolver.ResolvePath(_projectRootProvider, directoryPath);
+            resolvedPath = AgentToolPathResolver.ResolvePath(_projectRootProvider, directoryPath, externalRoots);
         }
         catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or NotSupportedException or PathTooLongException)
         {
             return Task.FromResult(ToolCallResult.Fail(ex.Message));
+        }
+
+        if (externalRoots?.Any(root => string.Equals(
+            Path.TrimEndingDirectorySeparator(resolvedPath), Path.TrimEndingDirectorySeparator(root), pathComparison)) == true)
+        {
+            return Task.FromResult(ToolCallResult.Fail("An attached external context folder root cannot be renamed or deleted."));
         }
 
         if (string.Equals(

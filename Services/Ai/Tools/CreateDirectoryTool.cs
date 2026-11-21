@@ -15,7 +15,7 @@ internal sealed class CreateDirectoryTool : IAgentTool
             "properties": {
                 "directoryPath": {
                     "type": "string",
-                    "description": "The directory path to create. Can be absolute or relative to the loaded project root, but must stay inside the loaded project."
+                    "description": "The directory path to create. Use a project-relative path or an absolute path inside the project or an attached external context folder."
                 }
             },
             "required": ["directoryPath"]
@@ -24,10 +24,13 @@ internal sealed class CreateDirectoryTool : IAgentTool
 
     private readonly Func<string?> _projectRootProvider;
 
-    public CreateDirectoryTool(Func<string?> projectRootProvider)
+    private readonly ExternalContextDirectoryRegistry? _externalContextDirectoryRegistry;
+
+    public CreateDirectoryTool(Func<string?> projectRootProvider, ExternalContextDirectoryRegistry? externalContextDirectoryRegistry = null)
     {
         ArgumentNullException.ThrowIfNull(projectRootProvider);
         _projectRootProvider = projectRootProvider;
+        _externalContextDirectoryRegistry = externalContextDirectoryRegistry;
     }
 
     public string Name => "create_directory";
@@ -51,9 +54,11 @@ internal sealed class CreateDirectoryTool : IAgentTool
         string directoryPath = directoryPathElement.GetString()!.Trim();
         string resolvedPath;
 
+        IReadOnlyList<string>? externalRoots = _externalContextDirectoryRegistry?.GetAllowedDirectories();
+
         try
         {
-            resolvedPath = AgentToolPathResolver.ResolvePath(_projectRootProvider, directoryPath);
+            resolvedPath = AgentToolPathResolver.ResolvePath(_projectRootProvider, directoryPath, externalRoots);
         }
         catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or NotSupportedException or PathTooLongException)
         {

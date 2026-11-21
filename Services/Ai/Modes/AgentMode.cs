@@ -11,11 +11,13 @@ internal sealed class AgentMode : IAiChatMode
     private static readonly HashSet<string> AllowedToolsSet = new(StringComparer.Ordinal)
     {
         // File system
+        "copy_file",
         "create_directory",
         "delete_directory",
         "delete",
         "edit",
         "list",
+        "move_file",
         "read", "outline",
         "rename_path",
         "search",

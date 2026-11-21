@@ -753,12 +753,14 @@ public partial class MainWindow : Window
 
         _agentToolRegistry.Register(new ReadFileTool(projectRootWithFallback, _externalContextDirectoryRegistry));
         _agentToolRegistry.Register(new OutlineTool(projectRootWithFallback, _externalContextDirectoryRegistry));
-        _agentToolRegistry.Register(new WriteFileTool(projectRoot, onFileChanged));
-        _agentToolRegistry.Register(new EditFileTool(projectRoot, onFileChanged));
-        _agentToolRegistry.Register(new DeleteFileTool(projectRoot));
-        _agentToolRegistry.Register(new RenamePathTool(projectRoot));
-        _agentToolRegistry.Register(new CreateDirectoryTool(projectRoot));
-        _agentToolRegistry.Register(new DeleteDirectoryTool(projectRoot));
+        _agentToolRegistry.Register(new WriteFileTool(projectRoot, onFileChanged, _externalContextDirectoryRegistry));
+        _agentToolRegistry.Register(new EditFileTool(projectRoot, onFileChanged, _externalContextDirectoryRegistry));
+        _agentToolRegistry.Register(new DeleteFileTool(projectRoot, _externalContextDirectoryRegistry));
+        _agentToolRegistry.Register(new RenamePathTool(projectRoot, _externalContextDirectoryRegistry));
+        _agentToolRegistry.Register(new TransferFileTool(projectRoot, move: true, externalContextDirectoryRegistry: _externalContextDirectoryRegistry));
+        _agentToolRegistry.Register(new TransferFileTool(projectRoot, move: false, externalContextDirectoryRegistry: _externalContextDirectoryRegistry));
+        _agentToolRegistry.Register(new CreateDirectoryTool(projectRoot, _externalContextDirectoryRegistry));
+        _agentToolRegistry.Register(new DeleteDirectoryTool(projectRoot, _externalContextDirectoryRegistry));
         _agentToolRegistry.Register(new ListFilesTool(projectRootWithFallback, _externalContextDirectoryRegistry));
         _agentToolRegistry.Register(new SearchFilesTool(projectRootWithFallback, _externalContextDirectoryRegistry));
         _agentToolRegistry.Register(new RunCleanTool(_viewModel.BuildService, projectRoot));
@@ -770,7 +772,7 @@ public partial class MainWindow : Window
         _agentToolRegistry.Register(new PresentationAddSlideTool(_presentationService, projectRoot));
         _agentToolRegistry.Register(new DrawSvgTool());
         _agentToolRegistry.Register(new EditLastSvgTool());
-        _agentToolRegistry.Register(new RenderSvgTool(projectRoot, onFileChanged));
+        _agentToolRegistry.Register(new RenderSvgTool(projectRoot, onFileChanged, _externalContextDirectoryRegistry));
 
         // ── Git tools ─────────────────────────────────────────────
         Func<GitService?> gitService = () => _viewModel.GitService;

@@ -19,3 +19,7 @@ KaneCode is a .NET 8 WPF desktop IDE for C# development. The repository contains
   var count = 5;
   var service = new MyService();
   ```
+
+## Git
+
+Do not commit changes unless specifically requested by the user.

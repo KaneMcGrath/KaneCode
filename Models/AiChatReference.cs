@@ -72,7 +72,7 @@ internal sealed class AiChatReference
             AiReferenceKind.BuildOutput => $"[Build output]\n```text\n{Content}\n```",
             AiReferenceKind.Class => $"[Class: {DisplayName}]\nPath: {FullPath}\n```csharp\n{Content}\n```",
             AiReferenceKind.ExternalFolder =>
-                $"[External folder: {DisplayName}]\nPath: {FullPath}\nThis folder is external context outside the loaded project. For this conversation, the agent may use read, list, and search with paths inside this folder.\nFiles:\n{Content}",
+                $"[External folder: {DisplayName}]\nPath: {FullPath}\nThis folder is external context outside the loaded project. Use absolute paths to access this folder with file tools. Tool permissions and settings apply.\nFiles:\n{Content}",
             AiReferenceKind.Image => $"[Image: {DisplayName}]\nPath: {FullPath}",
             AiReferenceKind.Url => $"[Web page: {DisplayName}]\nURL: {FullPath}\n```html\n{Content}\n```",
             _ => Content

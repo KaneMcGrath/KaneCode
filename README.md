@@ -54,7 +54,7 @@ KaneCode's AI agent supports OpenAI-compatible APIs, Anthropic-compatible Messag
 
 | Category | Tools |
 |---|---|
-| **File I/O** | `read_file`, `write_file`, `edit_file`, `delete_file`, `rename_path`, `create_directory`, `delete_directory` |
+| **File I/O** | `read_file`, `write_file`, `edit_file`, `delete_file`, `rename_path`, `move_file`, `copy_file`, `create_directory`, `delete_directory` |
 | **Search** | `list_files`, `search_files` |
 | **Build & test** | `build`, `run`, `run_test`, `get_diagnostics` |
 | **Git** | `git_status`, `git_diff`, `git_log`, `git_commit`, `git_stage`, `git_unstage`, `git_discard`, `git_init`, `git_branches`, `git_create_branch`, `git_delete_branch`, `git_checkout`, `git_fetch`, `git_pull`, `git_push`, `git_conflicts`, `git_resolve_conflict` |
