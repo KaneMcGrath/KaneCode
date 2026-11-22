@@ -79,15 +79,6 @@ internal static class GeneralSettingsManager
         public Dictionary<string, string> Colors { get; set; } = new Dictionary<string, string>();
     }
 
-    public static bool LoadSaveAiConversations() => LoadDto()?.SaveAiConversations ?? true;
-
-    public static void SaveAiConversations(bool enabled)
-    {
-        GeneralSettingsDto dto = LoadDto() ?? new GeneralSettingsDto();
-        dto.SaveAiConversations = enabled;
-        SaveDto(dto);
-    }
-
     /// <summary>
     /// Loads the short name of the template most recently used to create a project.
     /// Returns null if the user has not created a project yet.
@@ -161,7 +152,6 @@ internal static class GeneralSettingsManager
 
         public List<CustomThemeDto> CustomThemes { get; set; } = new List<CustomThemeDto>();
 
-        public bool SaveAiConversations { get; set; } = true;
 
         /// <summary>Short name of the template last used in the New Project dialog.</summary>
         public string? LastProjectTemplate { get; set; }

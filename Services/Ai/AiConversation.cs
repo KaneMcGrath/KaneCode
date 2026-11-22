@@ -3,17 +3,13 @@ using KaneCode.Models;
 namespace KaneCode.Services.Ai;
 
 /// <summary>
-/// Represents a persisted AI chat conversation and its attached context.
+/// Represents an AI chat conversation and its attached context.
 /// </summary>
 internal sealed class AiConversation
 {
-    /// <summary>A new chat stays in memory until its first user prompt is submitted.</summary>
+    /// <summary>A new chat is a draft until its first user prompt is submitted.</summary>
     public bool IsDraft { get; set; }
-    public string Id { get; init; } = Guid.NewGuid().ToString("N");
-
     public string Title { get; set; } = "New conversation";
-
-    public DateTimeOffset CreatedUtc { get; init; } = DateTimeOffset.UtcNow;
 
     public DateTimeOffset UpdatedUtc { get; set; } = DateTimeOffset.UtcNow;
 
@@ -42,13 +38,6 @@ internal sealed class AiConversation
     /// <summary>Mode selected for this conversation, including custom modes.</summary>
     public string? ModeId { get; set; }
 
-    /// <summary>Parent and branch point for a future fork or agent conversation.</summary>
-    public string? ParentConversationId { get; set; }
-
-    public int? ParentMessageIndex { get; set; }
-
-    public string? AgentId { get; set; }
-
     public string? CurrentProviderId { get; set; }
 
     public string? CurrentProviderLabel { get; set; }
@@ -67,13 +56,3 @@ internal sealed class AiConversation
 }
 
 internal sealed record AiConversationModelUse(string ProviderId, string ProviderName, string ModelId, string? ProviderLabel = null);
-
-/// <summary>
-/// Stores all persisted conversations for a project and tracks the active one.
-/// </summary>
-internal sealed class AiConversationState
-{
-    public string? ActiveConversationId { get; set; }
-
-    public List<AiConversation> Conversations { get; } = [];
-}

@@ -43,7 +43,7 @@
                                 Foreground="{DynamicResource AiChatForeground}"
                                 Background="{DynamicResource AiChatInputBackground}"
                                 BorderBrush="{DynamicResource AiChatBorder}"
-                                ToolTip="Browse saved conversations" />
+                                ToolTip="Browse conversations" />
                         <Popup x:Name="ConversationBrowserPopup"
                                PlacementTarget="{Binding ElementName=ConversationBrowserButton}"
                                Placement="Bottom" StaysOpen="False" AllowsTransparency="True">

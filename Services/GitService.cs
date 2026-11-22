@@ -627,9 +627,6 @@ FodyWeavers.xsd
 *.msix
 *.msm
 *.msp
-
-# KaneCode local conversation selection
-.kanecode/conversations/state.json
 """;
 
         File.WriteAllText(gitIgnorePath, content);

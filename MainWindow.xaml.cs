@@ -363,7 +363,7 @@ public partial class MainWindow : Window
     {
         if (e.PropertyName == nameof(MainViewModel.LoadedWorkspacePath))
         {
-            AiChatPanel.ReloadConversationForCurrentProject();
+            AiChatPanel.ResetConversationsForWorkspace();
             if (!string.IsNullOrWhiteSpace(_viewModel.LoadedWorkspacePath))
             {
                 AiChatPanel.SwitchToMode(GetDefaultAgentModeId());
@@ -666,7 +666,7 @@ public partial class MainWindow : Window
         AiChatPanel.SetCurrentDocumentProvider(GetCurrentDocumentSnapshot);
         AiChatPanel.SetOpenDocumentsProvider(GetOpenDocumentSnapshots);
         AiChatPanel.SetBuildOutputProvider(GetBuildOutputSnapshot);
-        AiChatPanel.SetConversationProjectKeyProvider(() => _viewModel.LoadedWorkspacePath);
+        AiChatPanel.SetWorkspacePathProvider(() => _viewModel.LoadedWorkspacePath);
         AiChatPanel.SetToolRegistry(_agentToolRegistry);
         AiChatPanel.SetModeRegistry(_aiChatModeRegistry);
         AiChatPanel.SetExternalContextDirectoryRegistry(_externalContextDirectoryRegistry);

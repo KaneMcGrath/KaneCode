@@ -75,7 +75,7 @@ KaneCode's AI agent supports OpenAI-compatible APIs, Anthropic-compatible Messag
 - **Thinking block** rendering (for models that output reasoning tokens)
 - **Tool call** UI with expandable headers showing filename and argument details
 - **Streaming** content preview with configurable token batching
-- **Conversation** save/load with conversation store
+- **Conversations** can be switched within the current workspace session or exported as plain text
 - **Context window** builder — add files, folders, diagnostics, build output, and Git status as context
 - **Model selection** and per-parameter configuration (temperature, max tokens, etc.)
 - **Multiple AI providers** including OpenAI-compatible endpoints, `/v1/messages` endpoints, and Google Gemini

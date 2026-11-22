@@ -29,7 +29,7 @@ namespace KaneCode.Controls;
 /// </summary>
 public partial class AiChatPanel : UserControl
 {
-    private readonly AiConversationState _conversationState = new();
+    private readonly List<AiConversation> _conversations = [];
     private readonly List<StreamSectionVisual> _streamSections = [];
     private IAiProvider? _provider;
     private AiProviderRegistry? _providerRegistry;
@@ -39,8 +39,8 @@ public partial class AiChatPanel : UserControl
     private bool _isStreaming;
     private AiUsageStats? _aggregatedUsageStats;
     private Func<IReadOnlyList<ProjectItem>>? _projectItemsProvider;
-    private Func<string?>? _projectConversationKeyProvider;
-    private string? _loadedConversationProjectKey;
+    private Func<string?>? _workspacePathProvider;
+    private string? _conversationWorkspacePath;
     private Func<AiContextDocumentSnapshot?>? _currentDocumentProvider;
     private Func<IReadOnlyList<AiContextDocumentSnapshot>>? _openDocumentsProvider;
     private Func<AiBuildOutputSnapshot?>? _buildOutputProvider;
@@ -682,51 +682,26 @@ public partial class AiChatPanel : UserControl
         _buildOutputProvider = provider;
     }
 
-    /// <summary>
-    /// Sets a callback that returns a stable key representing the active project/solution
-    /// for persisted conversation history.
-    /// </summary>
-    internal void SetConversationProjectKeyProvider(Func<string?> provider)
+    internal void SetWorkspacePathProvider(Func<string?> provider)
     {
-        _projectConversationKeyProvider = provider;
-        ReloadConversationForCurrentProject();
+        _workspacePathProvider = provider;
+        ResetConversationsForWorkspace();
     }
 
-    internal void ReloadConversationForCurrentProject()
+    internal void ResetConversationsForWorkspace()
     {
-        string? projectKey = _projectConversationKeyProvider?.Invoke();
-        if (string.Equals(projectKey, _loadedConversationProjectKey, StringComparison.OrdinalIgnoreCase))
+        string? workspacePath = _workspacePathProvider?.Invoke();
+        if (string.Equals(workspacePath, _conversationWorkspacePath, StringComparison.OrdinalIgnoreCase))
         {
             return;
         }
 
-        if (!string.IsNullOrWhiteSpace(_loadedConversationProjectKey) && GeneralSettingsManager.LoadSaveAiConversations())
-        {
-            try
-            {
-                AiConversationStore.SaveState(_loadedConversationProjectKey, _conversationState);
-            }
-            catch (IOException ex)
-            {
-                AppendSystemMessage($"Could not save conversation history: {ex.Message}");
-            }
-            catch (UnauthorizedAccessException ex)
-            {
-                AppendSystemMessage($"Could not save conversation history: {ex.Message}");
-            }
-            catch (InvalidDataException ex)
-            {
-                AppendSystemMessage($"Could not save conversation history: {ex.Message}");
-            }
-            catch (JsonException ex)
-            {
-                AppendSystemMessage($"Could not save conversation history: {ex.Message}");
-            }
-        }
-
-        CancelStreaming();
-        TryLoadPersistedConversation();
-        _loadedConversationProjectKey = projectKey;
+        _conversationWorkspacePath = workspacePath;
+        _conversations.Clear();
+        _activeConversation = null;
+        _rawRequestPayloads.Clear();
+        RefreshConversationSelector();
+        RenderActiveConversation();
     }
 
     /// <summary>
@@ -975,7 +950,6 @@ public partial class AiChatPanel : UserControl
         // Switching tools manually puts the conversation into Custom mode
         SwitchToCustomMode();
         TouchConversation(conversation);
-        SavePersistedConversation();
 
         // Refresh the panel to update individual checkboxes and group state
         RefreshToolsCheckboxPanel();
@@ -1008,7 +982,6 @@ public partial class AiChatPanel : UserControl
         SwitchToCustomMode();
 
         TouchConversation(conversation);
-        SavePersistedConversation();
 
         // Refresh the checkbox panel so group-level checkboxes reflect
         // the updated partial/checked/unchecked state.
@@ -1029,7 +1002,6 @@ public partial class AiChatPanel : UserControl
             conversation.SystemPrompt = dialog.EditedPrompt;
             SwitchToCustomMode();
             TouchConversation(conversation);
-            SavePersistedConversation();
             AppendSystemMessage("System prompt updated.");
         }
     }
@@ -1053,7 +1025,6 @@ public partial class AiChatPanel : UserControl
         _activeMode = customMode;
         EnsureActiveConversation().ModeId = customMode.Id;
         SelectDropdownItemForMode(customMode);
-        SavePersistedConversation();
     }
 
     /// <summary>
@@ -1408,7 +1379,6 @@ public partial class AiChatPanel : UserControl
         else
         {
             EnsureActiveConversation().ModeId = mode.Id;
-            SavePersistedConversation();
         }
 
         AppendSystemMessage($"Switched to {mode.DisplayName} mode.");
@@ -1531,93 +1501,6 @@ public partial class AiChatPanel : UserControl
         return string.Join("\n", compactedLines);
     }
 
-    // ── Conversation persistence and token budgeting ───────────────
-
-    private void TryLoadPersistedConversation()
-    {
-        _conversationState.Conversations.Clear();
-        _conversationState.ActiveConversationId = null;
-        _activeConversation = null;
-
-        string? key = GeneralSettingsManager.LoadSaveAiConversations()
-            ? _projectConversationKeyProvider?.Invoke() : null;
-        if (string.IsNullOrWhiteSpace(key))
-        {
-            EnsureActiveConversation();
-            RefreshConversationSelector();
-            RenderActiveConversation();
-            return;
-        }
-
-        try
-        {
-            AiConversationState loadedState = AiConversationStore.LoadState(key);
-            _conversationState.Conversations.Clear();
-            _conversationState.Conversations.AddRange(loadedState.Conversations);
-            AiConversation activeConversation = CreateConversation();
-            _conversationState.Conversations.Insert(0, activeConversation);
-            _conversationState.ActiveConversationId = activeConversation.Id;
-            _activeConversation = activeConversation;
-            RestoreConversationMode(activeConversation);
-            RestoreConversationProvider(activeConversation);
-            RefreshConversationSelector();
-            RenderActiveConversation();
-        }
-        catch (IOException ex)
-        {
-            AppendSystemMessage($"Could not load saved conversation history: {ex.Message}");
-        }
-        catch (UnauthorizedAccessException ex)
-        {
-            AppendSystemMessage($"Could not load saved conversation history: {ex.Message}");
-        }
-        catch (InvalidDataException ex)
-        {
-            AppendSystemMessage($"Saved conversation history is invalid: {ex.Message}");
-        }
-        catch (JsonException ex)
-        {
-            AppendSystemMessage($"Saved conversation history JSON is invalid: {ex.Message}");
-        }
-    }
-
-    private void SavePersistedConversation()
-    {
-        if (!GeneralSettingsManager.LoadSaveAiConversations())
-        {
-            return;
-        }
-
-        string? key = _projectConversationKeyProvider?.Invoke();
-        if (string.IsNullOrWhiteSpace(key))
-        {
-            return;
-        }
-
-        try
-        {
-            AiConversation activeConversation = EnsureActiveConversation();
-            _conversationState.ActiveConversationId = activeConversation.Id;
-            AiConversationStore.SaveState(key, _conversationState);
-        }
-        catch (IOException ex)
-        {
-            AppendSystemMessage($"Could not save conversation history: {ex.Message}");
-        }
-        catch (UnauthorizedAccessException ex)
-        {
-            AppendSystemMessage($"Could not save conversation history: {ex.Message}");
-        }
-        catch (InvalidDataException ex)
-        {
-            AppendSystemMessage($"Could not save conversation history: {ex.Message}");
-        }
-        catch (JsonException ex)
-        {
-            AppendSystemMessage($"Could not save conversation history: {ex.Message}");
-        }
-    }
-
     // ── Reference management ───────────────────────────────────────
 
     /// <summary>
@@ -1657,7 +1540,6 @@ public partial class AiChatPanel : UserControl
         AppendContextSection(reference);
 
         RenderReferenceTags();
-        SavePersistedConversation();
     }
 
     private void RemoveReference(AiChatReference reference)
@@ -1681,7 +1563,6 @@ public partial class AiChatPanel : UserControl
         }
 
         RenderReferenceTags();
-        SavePersistedConversation();
     }
 
     private void RenderReferenceTags()
@@ -1753,12 +1634,12 @@ public partial class AiChatPanel : UserControl
         return string.Join("\n\n", sections);
     }
 
-    internal static List<AiChatMessage> BuildRequestConversationHistory(IReadOnlyList<AiChatMessage> persistedConversationHistory, string outboundUserContent)
+    internal static List<AiChatMessage> BuildRequestConversationHistory(IReadOnlyList<AiChatMessage> conversationHistory, string outboundUserContent)
     {
-        ArgumentNullException.ThrowIfNull(persistedConversationHistory);
+        ArgumentNullException.ThrowIfNull(conversationHistory);
         ArgumentException.ThrowIfNullOrWhiteSpace(outboundUserContent);
 
-        List<AiChatMessage> requestConversationHistory = persistedConversationHistory
+        List<AiChatMessage> requestConversationHistory = conversationHistory
             .Select(CloneConversationMessage)
             .ToList();
 
@@ -1808,33 +1689,20 @@ public partial class AiChatPanel : UserControl
             return _activeConversation;
         }
 
-        if (_conversationState.Conversations.Count == 0)
-        {
-            AiConversation conversation = CreateConversation();
-            _conversationState.Conversations.Add(conversation);
-            _conversationState.ActiveConversationId = conversation.Id;
-            _activeConversation = conversation;
-            return conversation;
-        }
-
-        AiConversation? existingConversation = _conversationState.Conversations
-            .FirstOrDefault(conversation => string.Equals(conversation.Id, _conversationState.ActiveConversationId, StringComparison.Ordinal));
-
-        _activeConversation = existingConversation ?? _conversationState.Conversations[0];
-        _conversationState.ActiveConversationId = _activeConversation.Id;
+        _activeConversation = CreateConversation();
+        _conversations.Add(_activeConversation);
         return _activeConversation;
     }
 
     private AiConversation CreateConversation()
     {
-        int conversationNumber = _conversationState.Conversations.Count + 1;
+        int conversationNumber = _conversations.Count + 1;
         DateTimeOffset timestamp = DateTimeOffset.UtcNow;
 
         return new AiConversation
         {
             IsDraft = true,
             Title = $"Conversation {conversationNumber}",
-            CreatedUtc = timestamp,
             UpdatedUtc = timestamp,
             ModeId = _activeMode?.Id,
             CurrentProviderId = _provider?.ProviderId,
@@ -1852,7 +1720,7 @@ public partial class AiChatPanel : UserControl
     {
         ArgumentNullException.ThrowIfNull(conversation);
 
-        string? projectKey = _projectConversationKeyProvider?.Invoke();
+        string? projectKey = _workspacePathProvider?.Invoke();
         if (string.IsNullOrWhiteSpace(projectKey))
         {
             return;
@@ -2040,10 +1908,10 @@ public partial class AiChatPanel : UserControl
     }
 
     /// <summary>
-    /// Reconstructs a <see cref="ToolCallResult"/> when re-rendering a persisted
-    /// tool message. Carries the saved <paramref name="details"/> so the rich
+    /// Reconstructs a <see cref="ToolCallResult"/> when re-rendering an existing
+    /// tool message. Carries the recorded <paramref name="details"/> so the rich
     /// UI-only detail content (file stats, diff previews) is retained across
-    /// conversation reloads.
+    /// conversation switches.
     /// </summary>
     private static ToolCallResult BuildToolCallResult(string output, bool success, string? details)
     {
@@ -2064,7 +1932,6 @@ public partial class AiChatPanel : UserControl
         _inlineContextSections.Clear();
         _inlineImageBorders.Clear();
         RenderReferenceTags();
-        SavePersistedConversation();
     }
 
     private void AddMessageToHistories(List<AiChatMessage> requestConversationHistory, AiChatMessage message)
@@ -2509,11 +2376,10 @@ public partial class AiChatPanel : UserControl
             ? null
             : new HashSet<string>(previousConversation.EnabledTools, StringComparer.Ordinal);
 
-        _conversationState.Conversations.RemoveAll(candidate => candidate.IsDraft);
+        _conversations.RemoveAll(candidate => candidate.IsDraft);
 
         AiConversation conversation = CreateConversation();
-        _conversationState.Conversations.Insert(0, conversation);
-        _conversationState.ActiveConversationId = conversation.Id;
+        _conversations.Insert(0, conversation);
         _activeConversation = conversation;
 
         // Initialize the new conversation's enabled tools from the currently
@@ -2535,7 +2401,6 @@ public partial class AiChatPanel : UserControl
         ApplyAutoContextRules(conversation);
         RefreshConversationSelector();
         RenderActiveConversation();
-        SavePersistedConversation();
         RefreshToolsCheckboxPanel();
     }
 
@@ -2648,18 +2513,16 @@ public partial class AiChatPanel : UserControl
 
         ConversationBrowserPopup.IsOpen = false;
 
-        if (_activeConversation is not null && string.Equals(_activeConversation.Id, selectedConversation.Id, StringComparison.Ordinal))
+        if (_activeConversation == selectedConversation)
         {
             return;
         }
 
         _activeConversation = selectedConversation;
-        _conversationState.ActiveConversationId = selectedConversation.Id;
         RestoreConversationMode(selectedConversation);
         RestoreConversationProvider(selectedConversation);
         _rawRequestPayloads.Clear();
         RenderActiveConversation();
-        SavePersistedConversation();
         RefreshToolsCheckboxPanel();
     }
 
@@ -3284,8 +3147,7 @@ public partial class AiChatPanel : UserControl
         conversation.Messages.Clear();
         conversation.References.Clear();
         conversation.ProjectContextInjected = false;
-        if (string.Equals(conversation.Title, "Imported conversation", StringComparison.OrdinalIgnoreCase) ||
-            conversation.Title.StartsWith("Conversation ", StringComparison.OrdinalIgnoreCase))
+        if (conversation.Title.StartsWith("Conversation ", StringComparison.OrdinalIgnoreCase))
         {
             conversation.Title = "New conversation";
         }
@@ -3294,7 +3156,6 @@ public partial class AiChatPanel : UserControl
         TouchConversation(conversation);
         RefreshConversationSelector();
         RenderActiveConversation();
-        SavePersistedConversation();
     }
 
     /// <summary>
@@ -3382,7 +3243,6 @@ public partial class AiChatPanel : UserControl
             _providerRegistry?.SetActiveProvider(selected);
             Configure(selected, _providerRegistry?.GetSettings(selected)?.SelectedModel);
             CaptureConversationProvider(EnsureActiveConversation());
-            SavePersistedConversation();
             UpdateModelPickerButtonText();
             await RefreshOverlayModelListAsync(selected);
         }
@@ -3416,7 +3276,6 @@ public partial class AiChatPanel : UserControl
 
         _model = selectedModel;
         CaptureConversationProvider(EnsureActiveConversation());
-        SavePersistedConversation();
         UpdateModelPickerButtonText();
 
         if (_provider is not null && _providerRegistry is not null)
@@ -3919,7 +3778,6 @@ public partial class AiChatPanel : UserControl
             else
             {
                 EnsureActiveConversation().ModeId = mode.Id;
-                SavePersistedConversation();
             }
 
             AppendSystemMessage($"Switched to {mode.DisplayName} mode.");
@@ -3977,7 +3835,6 @@ public partial class AiChatPanel : UserControl
         conversation.BaseModeId = mode.Id;
         conversation.ModeId = mode.Id;
         TouchConversation(conversation);
-        SavePersistedConversation();
     }
 
     /// <summary>
@@ -4092,8 +3949,6 @@ public partial class AiChatPanel : UserControl
         RefreshConversationSelector();
         List<AiChatMessage> requestConversationHistory = BuildRequestConversationHistory(conversation.Messages, outboundUserContent);
 
-        SavePersistedConversation();
-
         // Stream assistant response
         _isStreaming = true;
         SendButton.IsEnabled = true;
@@ -4124,7 +3979,6 @@ public partial class AiChatPanel : UserControl
                 conversation.ModelUses.Add(new AiConversationModelUse(
                     _provider.ProviderId, _provider.DisplayName, model,
                     _providerRegistry?.GetSettings(_provider)?.Label));
-                SavePersistedConversation();
             }
             JsonElement toolsDef = GetToolDefinitionsForConversation();
 
@@ -4798,8 +4652,6 @@ public partial class AiChatPanel : UserControl
                         });
                     }
 
-                    SavePersistedConversation();
-
                     // Continue the loop — the next iteration will re-send to the model
                     continue;
                 }
@@ -4821,7 +4673,6 @@ public partial class AiChatPanel : UserControl
                     ThinkingContent = sanitizedReasoningContent
                 };
                 AddMessageToHistories(requestConversationHistory, finalAssistantMessage);
-                SavePersistedConversation();
                 break;
             }
 
@@ -5431,7 +5282,7 @@ public partial class AiChatPanel : UserControl
     /// <summary>
     /// Rebuilds the message panel in raw mode, showing the full JSON request
     /// payloads that were sent to the API, plus the captured responses.
-    /// When no raw payloads have been captured yet (e.g. a restored conversation),
+    /// When no raw payloads have been captured yet,
     /// falls back to rendering the conversation messages as plain text.
     /// </summary>
     private void RebuildRawConversation(AiConversation conversation)
@@ -5460,14 +5311,14 @@ public partial class AiChatPanel : UserControl
     private void FilterConversations()
     {
         string query = ConversationSearchBox?.Text.Trim() ?? string.Empty;
-        List<AiConversation> matches = _conversationState.Conversations
+        List<AiConversation> matches = _conversations
             .Where(conversation => query.Length == 0 ||
                 conversation.Title.Contains(query, StringComparison.OrdinalIgnoreCase) ||
                 conversation.Messages.Any(message => message.Content.Contains(query, StringComparison.OrdinalIgnoreCase)))
             .OrderByDescending(conversation => conversation.UpdatedUtc)
             .ToList();
         ConversationBrowserList.ItemsSource = matches;
-        ConversationCountText.Text = $"{matches.Count} of {_conversationState.Conversations.Count} conversations";
+        ConversationCountText.Text = $"{matches.Count} of {_conversations.Count} conversations";
     }
 
     /// <summary>
