@@ -137,7 +137,8 @@ internal sealed class BuildService : IDisposable
         string? workingDirectory = null,
         IReadOnlyDictionary<string, string>? environmentVariables = null,
         CancellationToken cancellationToken = default,
-        Action<string>? onOutput = null)
+        Action<string>? onOutput = null,
+        Action<int>? onProcessStarted = null)
     {
         string directory = string.IsNullOrWhiteSpace(workingDirectory)
             ? GetRunOutputDirectory(projectPath, configuration)
@@ -160,7 +161,7 @@ internal sealed class BuildService : IDisposable
             args.Append(programArguments);
         }
 
-        return await RunDotnetAsync(args.ToString(), directory, cancellationToken, environmentVariables, onOutput).ConfigureAwait(false);
+        return await RunDotnetAsync(args.ToString(), directory, cancellationToken, environmentVariables, onOutput, onProcessStarted: onProcessStarted).ConfigureAwait(false);
     }
 
     /// <summary>Builds a project that cannot run itself, then starts its configured executable or browser URL.</summary>
@@ -326,7 +327,8 @@ internal sealed class BuildService : IDisposable
         CancellationToken cancellationToken,
         IReadOnlyDictionary<string, string>? environmentVariables = null,
         Action<string>? onOutput = null,
-        bool reportExit = true)
+        bool reportExit = true,
+        Action<int>? onProcessStarted = null)
     {
         var startInfo = new ProcessStartInfo
         {
@@ -354,11 +356,11 @@ internal sealed class BuildService : IDisposable
             }
         }
 
-        return await RunProcessAsync(startInfo, cancellationToken, onOutput, reportExit).ConfigureAwait(false);
+        return await RunProcessAsync(startInfo, cancellationToken, onOutput, reportExit, onProcessStarted: onProcessStarted).ConfigureAwait(false);
     }
 
     private async Task<int> RunProcessAsync(ProcessStartInfo startInfo, CancellationToken cancellationToken,
-        Action<string>? onOutput = null, bool reportExit = true, Action? onStarted = null)
+        Action<string>? onOutput = null, bool reportExit = true, Action? onStarted = null, Action<int>? onProcessStarted = null)
     {
         Cancel();
 
@@ -396,6 +398,7 @@ internal sealed class BuildService : IDisposable
         try
         {
             process.Start();
+            onProcessStarted?.Invoke(process.Id);
             onStarted?.Invoke();
             process.BeginOutputReadLine();
             process.BeginErrorReadLine();

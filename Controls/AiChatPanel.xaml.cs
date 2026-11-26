@@ -737,6 +737,7 @@ public partial class AiChatPanel : UserControl
         ("Read Files",     "Read Files"),
         ("Write Files",    "Write Files"),
         ("Dotnet",         "Dotnet"),
+        ("Computer Use",   "Computer Use"),
         ("Drawing",        "Drawing"),
         ("Presentation",   "Presentation"),
         ("Debug",          "Debug"),
@@ -4610,11 +4611,16 @@ public partial class AiChatPanel : UserControl
                             ? result.Output
                             : $"Error: {result.Error}";
 
+                        if (result.Image is not null && _provider?.SupportsImages != true)
+                        {
+                            resultContent += " The active provider does not support image input.";
+                        }
+
                         // If the tool produced SVG content, the provider supports images, and the
                         // user has "Add SVG to context" enabled, render the SVG to a PNG and
                         // attach it as an image on the tool result message so the model can see
                         // it immediately on the next loop iteration.
-                        List<AiChatImagePart>? toolMessageImages = null;
+                        List<AiChatImagePart>? toolMessageImages = result.Image is AiChatImagePart image ? [image] : null;
                         if (result.Success &&
                             !string.IsNullOrWhiteSpace(result.SvgContent) &&
                             (string.Equals(item.ToolCall.FunctionName, "draw_svg", StringComparison.Ordinal) ||
@@ -4857,6 +4863,10 @@ public partial class AiChatPanel : UserControl
     private IReadOnlyList<AiChatMessage> BuildOutboundMessages(IReadOnlyList<AiChatMessage> outboundWindow, JsonElement toolsDef)
     {
         ArgumentNullException.ThrowIfNull(outboundWindow);
+        if (outboundWindow.Any(message => message.Role == AiChatRole.Tool && message.Images is { Count: > 0 }))
+        {
+            outboundWindow = PrepareToolImages(outboundWindow, _provider?.SupportsImages == true);
+        }
 
         var modePrompt = GetEffectiveSystemPrompt(toolsDef);
 
@@ -4903,6 +4913,34 @@ public partial class AiChatPanel : UserControl
             messages.Add(outboundWindow[i]);
         }
 
+        return messages;
+    }
+
+    // Keep images with their tool in history. On the wire, vision providers
+    // accept user images following the complete batch of tool responses.
+    internal static IReadOnlyList<AiChatMessage> PrepareToolImages(IReadOnlyList<AiChatMessage> history, bool supportsImages)
+    {
+        List<AiChatMessage> messages = new(history.Count);
+        List<AiChatMessage> captures = [];
+        foreach (AiChatMessage message in history)
+        {
+            if (message.Role != AiChatRole.Tool && captures.Count > 0)
+            {
+                messages.AddRange(captures);
+                captures.Clear();
+            }
+            if (message.Role == AiChatRole.Tool && message.Images is { Count: > 0 })
+            {
+                messages.Add(message with { Images = null });
+                if (supportsImages)
+                    captures.Add(new AiChatMessage(AiChatRole.User, $"Image from tool call {message.ToolCallId}.") { Images = message.Images });
+            }
+            else
+            {
+                messages.Add(message);
+            }
+        }
+        messages.AddRange(captures);
         return messages;
     }
 
@@ -6354,6 +6392,19 @@ public partial class AiChatPanel : UserControl
         {
             block.ToolCancellation.Dispose();
             block.ToolCancellation = null;
+        }
+
+        if (result.Image is AiChatImagePart capture)
+        {
+            using MemoryStream png = new(Convert.FromBase64String(capture.Base64Data));
+            BitmapImage bitmap = new();
+            bitmap.BeginInit();
+            bitmap.CacheOption = BitmapCacheOption.OnLoad;
+            bitmap.StreamSource = png;
+            bitmap.DecodePixelWidth = 780;
+            bitmap.EndInit();
+            bitmap.Freeze();
+            block.Section.ContentPanel.Children.Add(new Image { Source = bitmap, MaxWidth = 780, Stretch = Stretch.Uniform });
         }
 
         // Render SVG inline if present (draw_svg, edit_last_svg, or render_svg tools)

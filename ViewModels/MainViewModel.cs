@@ -5563,7 +5563,7 @@ internal sealed partial class MainViewModel : ObservableObject, IDisposable
             environmentVariables: profile?.EnvironmentVariables).ConfigureAwait(false);
     }
 
-    private string? ResolveRunnableProjectPath()
+    internal string? ResolveRunnableProjectPath()
     {
         var target = SelectedBuildTarget;
         if (target is null)

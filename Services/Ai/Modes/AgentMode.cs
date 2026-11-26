@@ -28,6 +28,13 @@ internal sealed class AgentMode : IAiChatMode
         "clean",
         "test",
 
+        // Computer Use
+        "run",
+        "stop_program",
+        "program_status",
+        "screenshot_program",
+        "input_program",
+
         // Drawing
         "draw_svg",
         "edit_last_svg",

@@ -36,6 +36,8 @@ internal sealed record ToolCallResult
     /// </summary>
     public string? SvgContent { get; init; }
 
+    public AiChatImagePart? Image { get; init; }
+
     /// <summary>Creates a successful result with the given output.</summary>
     public static ToolCallResult Ok(string output) => new() { Success = true, Output = output };
 

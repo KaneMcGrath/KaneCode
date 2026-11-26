@@ -766,7 +766,13 @@ public partial class MainWindow : Window
         _agentToolRegistry.Register(new RunCleanTool(_viewModel.BuildService, projectRoot));
         _agentToolRegistry.Register(new RunBuildTool(_viewModel.BuildService, projectRoot));
         _agentToolRegistry.Register(new RunTestTool(_viewModel.BuildService, projectRoot));
-        _agentToolRegistry.Register(new RunDotnetTool(_viewModel.BuildService, projectRoot));
+        AgentProgramSession program = new(_viewModel.BuildService, projectRoot);
+        _agentToolRegistry.Register(new RunDotnetTool(program, projectRoot,
+            () => Dispatcher.Invoke(_viewModel.ResolveRunnableProjectPath)));
+        _agentToolRegistry.Register(new ProgramStatusTool(program));
+        _agentToolRegistry.Register(new StopProgramTool(program));
+        _agentToolRegistry.Register(new ScreenshotProgramTool(program));
+        _agentToolRegistry.Register(new InputProgramTool(program));
         _agentToolRegistry.Register(new GetDiagnosticsTool(_viewModel.RoslynService, projectRoot));
         _agentToolRegistry.Register(new PresentationNewTool(_presentationService));
         _agentToolRegistry.Register(new PresentationAddSlideTool(_presentationService, projectRoot));
