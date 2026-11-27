@@ -38,7 +38,7 @@
                  TextWrapping="Wrap"
                  VerticalScrollBarVisibility="Auto"
                  FontSize="14"
-                 FontFamily="Segoe UI, Consolas"
+                 FontFamily="{DynamicResource PromptFontFamily}"
                  Padding="10,8"
                  Margin="0"
                  BorderThickness="0"

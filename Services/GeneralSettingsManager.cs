@@ -61,6 +61,15 @@ internal static class GeneralSettingsManager
 
     public static List<CustomThemeDto> LoadCustomThemes() => LoadDto()?.CustomThemes ?? new List<CustomThemeDto>();
 
+    public static FontSettings LoadFonts() => LoadDto()?.Fonts ?? new FontSettings();
+
+    public static void SaveFonts(FontSettings fonts)
+    {
+        GeneralSettingsDto dto = LoadDto() ?? new GeneralSettingsDto();
+        dto.Fonts = fonts;
+        SaveDto(dto);
+    }
+
     public static void SaveCustomThemes(IEnumerable<KaneCode.Theming.ThemeOption> themes)
     {
         GeneralSettingsDto dto = LoadDto() ?? new GeneralSettingsDto();
@@ -149,6 +158,8 @@ internal static class GeneralSettingsManager
         public string DefaultProjectFolder { get; set; } = string.Empty;
 
         public string? ThemeName { get; set; }
+
+        public FontSettings? Fonts { get; set; }
 
         public List<CustomThemeDto> CustomThemes { get; set; } = new List<CustomThemeDto>();
 

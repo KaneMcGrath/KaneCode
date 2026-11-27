@@ -385,7 +385,7 @@ public partial class AiChatPanel : UserControl
         private readonly UIElement? _insertBeforeElement;
         private readonly int _chunkSize;
         private readonly Brush _foreground;
-        private readonly FontFamily _fontFamily;
+        private readonly string _fontResourceKey;
         private readonly double _fontSize;
         private readonly List<UIElement> _blocks = [];
         private TextBlock? _currentBlock;
@@ -393,7 +393,7 @@ public partial class AiChatPanel : UserControl
         public ChunkedTextPresenter(
             Panel panel,
             Brush foreground,
-            FontFamily fontFamily,
+            string fontResourceKey,
             double fontSize,
             UIElement? insertBeforeElement = null,
             int chunkSize = DefaultChunkSize)
@@ -402,7 +402,7 @@ public partial class AiChatPanel : UserControl
             _insertBeforeElement = insertBeforeElement;
             _chunkSize = chunkSize;
             _foreground = foreground;
-            _fontFamily = fontFamily;
+            _fontResourceKey = fontResourceKey;
             _fontSize = fontSize;
         }
 
@@ -467,7 +467,6 @@ public partial class AiChatPanel : UserControl
                 Text = content,
                 TextWrapping = TextWrapping.Wrap,
                 Foreground = _foreground,
-                FontFamily = _fontFamily,
                 FontSize = _fontSize,
                 Background = Brushes.Transparent,
                 BorderThickness = new Thickness(0),
@@ -479,6 +478,7 @@ public partial class AiChatPanel : UserControl
                 Focusable = true,
                 HorizontalAlignment = HorizontalAlignment.Stretch
             };
+            textBox.SetResourceReference(Control.FontFamilyProperty, _fontResourceKey);
             textBox.FocusVisualStyle = null;
             _blocks.Add(textBox);
             InsertBlock(textBox);
@@ -521,15 +521,16 @@ public partial class AiChatPanel : UserControl
 
         private TextBlock CreateBlock(string text)
         {
-            return new TextBlock
+            TextBlock block = new()
             {
                 Text = text,
                 TextWrapping = TextWrapping.Wrap,
                 Foreground = _foreground,
                 FontSize = _fontSize,
-                FontFamily = _fontFamily,
                 Margin = new Thickness(0, 0, 0, 2)
             };
+            block.SetResourceReference(TextBlock.FontFamilyProperty, _fontResourceKey);
+            return block;
         }
 
         private void InsertBlock(UIElement block)
@@ -5179,13 +5180,13 @@ public partial class AiChatPanel : UserControl
             BorderThickness = new Thickness(0),
             Foreground = FindBrush("AiChatAssistantForeground"),
             FontSize = 14,
-            FontFamily = new FontFamily("Segoe UI"),
             IsDocumentEnabled = true,
             Margin = new Thickness(8, 0, 8, 0),
             Padding = new Thickness(0),
             HorizontalAlignment = HorizontalAlignment.Stretch
         };
 
+        rtb.SetResourceReference(Control.FontFamilyProperty, FontSettings.AiChatFontFamily);
         rtb.Document = new FlowDocument
         {
             PagePadding = new Thickness(0),
@@ -5593,9 +5594,8 @@ public partial class AiChatPanel : UserControl
         paragraph.Inlines.Add(new Run(text));
         document.Blocks.Add(paragraph);
 
-        richTextBox.FontFamily = useMonospace
-            ? new FontFamily("Cascadia Code, Consolas, Courier New")
-            : new FontFamily("Segoe UI");
+        richTextBox.SetResourceReference(Control.FontFamilyProperty,
+            useMonospace ? FontSettings.AiChatRawFontFamily : FontSettings.AiChatFontFamily);
         richTextBox.Document = document;
     }
 
@@ -5621,10 +5621,10 @@ public partial class AiChatPanel : UserControl
             insertBefore,
             streamingContentForeground: streamForeground);
 
-        var presenter = new ChunkedTextPresenter(
+        ChunkedTextPresenter presenter = new(
             section.ContentPanel,
             thinkingForeground,
-            new FontFamily("Segoe UI"),
+            FontSettings.AiChatFontFamily,
             12);
 
         SetInlineSectionExpanded(section, isExpanded: ShouldAutoExpandThinkingSections());
@@ -5699,8 +5699,7 @@ public partial class AiChatPanel : UserControl
                 Text = content,
                 TextWrapping = TextWrapping.Wrap,
                 Foreground = contextForeground,
-                FontSize = 12,
-                FontFamily = new FontFamily("Segoe UI")
+                FontSize = 12
             };
             section.ContentPanel.Children.Add(contentBlock);
         }
@@ -6173,7 +6172,6 @@ public partial class AiChatPanel : UserControl
             TextWrapping = TextWrapping.Wrap,
             Foreground = foreground,
             FontSize = 12,
-            FontFamily = new FontFamily("Cascadia Code, Consolas, Courier New"),
             Margin = new Thickness(8, 4, 8, 4),
             Background = Brushes.Transparent,
             BorderThickness = new Thickness(0),
@@ -6183,6 +6181,7 @@ public partial class AiChatPanel : UserControl
             IsInactiveSelectionHighlightEnabled = true,
             Focusable = true
         };
+        textBlock.SetResourceReference(Control.FontFamilyProperty, FontSettings.AiChatRawFontFamily);
         textBlock.FocusVisualStyle = null;
 
         if (insertBefore is not null)
@@ -6219,7 +6218,7 @@ public partial class AiChatPanel : UserControl
         ChunkedTextPresenter presenter = new(
             hostPanel,
             foreground,
-            new FontFamily("Cascadia Code, Consolas, Courier New"),
+            FontSettings.AiChatRawFontFamily,
             12,
             insertBefore);
         presenter.ReplaceAll(FormatRawTranscriptEntry(label, string.Empty) + "\n");
@@ -6242,8 +6241,6 @@ public partial class AiChatPanel : UserControl
         Brush toolForeground = FindBrush(ThemeResourceKeys.AiChatToolCallForeground);
         Brush toolBorder = FindBrush(ThemeResourceKeys.AiChatToolCallBorder);
         Brush streamForeground = FindBrush(ThemeResourceKeys.AiChatStreamingContentForeground);
-        var monoFont = new FontFamily("Cascadia Code, Consolas, Courier New");
-
         string headerText = FormatToolCallHeader(toolName, argumentsJson);
 
         // Create a stop button for long-running tools like "run".
@@ -6288,16 +6285,16 @@ public partial class AiChatPanel : UserControl
             Text = "Receiving arguments...",
             TextWrapping = TextWrapping.Wrap,
             Foreground = toolForeground,
-            FontSize = 11,
-            FontFamily = monoFont
+            FontSize = 11
         };
+        resultBlock.SetResourceReference(TextBlock.FontFamilyProperty, FontSettings.AiChatRawFontFamily);
 
         section.ContentPanel.Children.Add(resultBlock);
 
-        var argumentsPresenter = new ChunkedTextPresenter(
+        ChunkedTextPresenter argumentsPresenter = new(
             section.ContentPanel,
             toolForeground,
-            monoFont,
+            FontSettings.AiChatRawFontFamily,
             11,
             insertBeforeElement: resultBlock /* Insert argument chunks before the result block */);
 
@@ -7162,6 +7159,7 @@ public partial class AiChatPanel : UserControl
             doc.Blocks.Add(CreateCodeBlock(string.Join('\n', codeLines)));
         }
 
+        rtb.SetResourceReference(Control.FontFamilyProperty, FontSettings.AiChatFontFamily);
         rtb.Document = doc;
     }
 

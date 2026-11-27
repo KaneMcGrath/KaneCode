@@ -511,7 +511,7 @@
                          Height="120"
                          VerticalScrollBarVisibility="Auto"
                          FontSize="13"
-                         FontFamily="Segoe UI, Consolas"
+                         FontFamily="{DynamicResource PromptFontFamily}"
                          Foreground="{DynamicResource AiChatForeground}"
                          Background="{DynamicResource AiChatInputBackground}"
                          CaretBrush="{DynamicResource AiChatForeground}"
@@ -562,7 +562,8 @@
         </Border>
 
         <!-- Message area (scrollable) -->
-        <Grid Background="{DynamicResource AiChatBackground}">
+        <Grid Background="{DynamicResource AiChatBackground}"
+              TextElement.FontFamily="{DynamicResource AiChatFontFamily}">
             <ScrollViewer x:Name="MessageScroller"
                           VerticalScrollBarVisibility="Auto"
                           HorizontalScrollBarVisibility="Disabled"

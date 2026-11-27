@@ -23,6 +23,7 @@ ResizeMode="CanResizeWithGrip">
 
     <Window.Style>
         <Style TargetType="{x:Type Window}">
+            <Setter Property="FontFamily" Value="{DynamicResource ApplicationFontFamily}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="BorderBrush" Value="{DynamicResource WindowBorderBrush}" />
             <Style.Triggers>
@@ -513,7 +514,7 @@ ResizeMode="CanResizeWithGrip">
                                                     Foreground="{DynamicResource EditorForeground}" />
                                                 <avalonEdit:TextEditor x:Name="CodeEditor"
                                                                    Grid.Row="0"
-                                                                   FontFamily="Cascadia Code, Consolas, Courier New"
+                                                                   FontFamily="{DynamicResource CodeEditorFontFamily}"
                                                                    FontSize="14"
                                                                    ShowLineNumbers="True"
                                                                    LineNumbersForeground="{DynamicResource EditorLineNumbersForeground}"

@@ -65,6 +65,7 @@
             </ListBox.ItemContainerStyle>
             <ListBoxItem Content="General" />
             <ListBoxItem Content="Appearance" />
+            <ListBoxItem Content="Theme" />
             <ListBoxItem Content="Hotkeys" />
             <ListBoxItem Content="Provider Settings" />
             <ListBoxItem Content="AI Settings" />
@@ -118,13 +119,71 @@
                 Background="{DynamicResource WindowBackground}"
                 Padding="20,16"
                 Visibility="Collapsed">
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <TextBlock Text="Appearance"
+                               FontSize="18" FontWeight="SemiBold"
+                               Foreground="{DynamicResource WindowForeground}"
+                               Margin="0,0,0,16" />
+                    <TextBlock Text="Fonts"
+                               FontSize="13" FontWeight="SemiBold"
+                               Foreground="{DynamicResource WindowForeground}"
+                               Margin="0,0,0,8" />
+                    <Grid HorizontalAlignment="Left">
+                        <Grid.Resources>
+                            <Style TargetType="{x:Type Label}" BasedOn="{StaticResource {x:Type Label}}">
+                                <Setter Property="VerticalAlignment" Value="Center" />
+                                <Setter Property="Margin" Value="0,0,16,8" />
+                                <Setter Property="Padding" Value="0" />
+                            </Style>
+                            <Style TargetType="{x:Type Button}" BasedOn="{StaticResource {x:Type Button}}">
+                                <Setter Property="Width" Value="240" />
+                                <Setter Property="Margin" Value="0,0,0,8" />
+                                <Setter Property="Padding" Value="8,4" />
+                                <Setter Property="HorizontalContentAlignment" Value="Left" />
+                                <Setter Property="ToolTip" Value="Choose font" />
+                            </Style>
+                        </Grid.Resources>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <Label Grid.Row="0" x:Name="CodeEditorFontLabel" Content="Code Editor" Target="{Binding ElementName=CodeEditorFontButton}" />
+                        <Button Grid.Row="0" Grid.Column="1" x:Name="CodeEditorFontButton" Click="FontButton_Click"
+                                AutomationProperties.LabeledBy="{Binding ElementName=CodeEditorFontLabel}" />
+                        <Label Grid.Row="1" x:Name="ApplicationFontLabel" Content="Application" Target="{Binding ElementName=ApplicationFontButton}" />
+                        <Button Grid.Row="1" Grid.Column="1" x:Name="ApplicationFontButton" Click="FontButton_Click"
+                                AutomationProperties.LabeledBy="{Binding ElementName=ApplicationFontLabel}" />
+                        <Label Grid.Row="2" x:Name="AiChatFontLabel" Content="AI Chat" Target="{Binding ElementName=AiChatFontButton}" />
+                        <Button Grid.Row="2" Grid.Column="1" x:Name="AiChatFontButton" Click="FontButton_Click"
+                                AutomationProperties.LabeledBy="{Binding ElementName=AiChatFontLabel}" />
+                        <Label Grid.Row="3" x:Name="PromptFontLabel" Content="Prompt Area" Target="{Binding ElementName=PromptFontButton}" />
+                        <Button Grid.Row="3" Grid.Column="1" x:Name="PromptFontButton" Click="FontButton_Click"
+                                AutomationProperties.LabeledBy="{Binding ElementName=PromptFontLabel}" />
+                    </Grid>
+                </StackPanel>
+            </ScrollViewer>
+        </Border>
+
+        <!-- Theme page -->
+        <Border Grid.Column="2"
+                x:Name="ThemePageBorder"
+                Background="{DynamicResource WindowBackground}"
+                Padding="20,16"
+                Visibility="Collapsed">
             <DockPanel>
-                <TextBlock DockPanel.Dock="Top" Text="Appearance"
+                <TextBlock DockPanel.Dock="Top" Text="Theme"
                            FontSize="18" FontWeight="SemiBold"
                            Foreground="{DynamicResource WindowForeground}"
                            Margin="0,0,0,16" />
 
-                <TextBlock DockPanel.Dock="Top" Text="Theme"
+                <TextBlock DockPanel.Dock="Top" Text="Active theme"
                            Foreground="{DynamicResource WindowForeground}"
                            FontSize="13" FontWeight="SemiBold"
                            Margin="0,0,0,8" />
@@ -133,7 +192,7 @@
                           HorizontalAlignment="Left"
                           SelectionChanged="ThemeComboBox_SelectionChanged">
                 </ComboBox>
-            <controls:ThemeEditor x:Name="ThemesEditor" />
+                <controls:ThemeEditor x:Name="ThemesEditor" />
             </DockPanel>
         </Border>
 

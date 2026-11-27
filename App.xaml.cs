@@ -35,6 +35,7 @@ public partial class App : Application
         // and in portable mode we also create the directory so that default
         // settings files can be written on first launch.
         System.IO.Directory.CreateDirectory(PortablePathProvider.BaseDirectory);
+        GeneralSettingsManager.LoadFonts().Apply(Resources);
 
         // Must register MSBuild before any MSBuild types are loaded
         MSBuildProjectLoader.EnsureMSBuildRegistered();

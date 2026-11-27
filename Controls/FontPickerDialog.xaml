@@ -1,0 +1,57 @@
+<Window x:Class="KaneCode.Controls.FontPickerDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Width="660" Height="450" MinWidth="540" MinHeight="360"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Background="{DynamicResource WindowBackground}"
+        Foreground="{DynamicResource WindowForeground}">
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="2*" />
+            <ColumnDefinition Width="16" />
+            <ColumnDefinition Width="3*" />
+        </Grid.ColumnDefinitions>
+
+        <StackPanel Margin="0,0,0,8">
+            <Label Content="Search fonts" Target="{Binding ElementName=SearchBox}" Padding="0,0,0,4" />
+            <TextBox x:Name="SearchBox" Padding="6,4"
+                     TextChanged="SearchBox_TextChanged" PreviewKeyDown="SearchBox_PreviewKeyDown" />
+        </StackPanel>
+
+        <Grid Grid.Row="1">
+            <ListBox x:Name="FontList" DisplayMemberPath="Label"
+                     AutomationProperties.Name="Font families"
+                     SelectionChanged="FontList_SelectionChanged"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                     ScrollViewer.CanContentScroll="True"
+                     VirtualizingPanel.VirtualizationMode="Recycling" />
+            <TextBlock x:Name="NoResults" Text="No matching fonts."
+                       Visibility="Collapsed" IsHitTestVisible="False"
+                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Grid>
+
+        <Border Grid.RowSpan="2" Grid.Column="2" Padding="16"
+                Background="{DynamicResource PanelBackground}"
+                BorderBrush="{DynamicResource SplitterBackground}" BorderThickness="1">
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Top" Text="Preview" FontWeight="SemiBold" Margin="0,0,0,12" />
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <TextBlock x:Name="PreviewText" FontSize="20" TextWrapping="Wrap"
+                               AutomationProperties.Name="Font preview" />
+                </ScrollViewer>
+            </DockPanel>
+        </Border>
+
+        <StackPanel Grid.Row="2" Grid.ColumnSpan="3" Orientation="Horizontal"
+                    HorizontalAlignment="Right" Margin="0,12,0,0">
+            <Button x:Name="ApplyButton" Content="Apply" MinWidth="80" Padding="12,5"
+                    IsDefault="True" IsEnabled="False" Click="Apply_Click" Margin="0,0,8,0" />
+            <Button Content="Cancel" MinWidth="80" Padding="12,5" IsCancel="True" />
+        </StackPanel>
+    </Grid>
+</Window>

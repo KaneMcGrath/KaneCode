@@ -1,3 +1,4 @@
+using KaneCode.Controls;
 using KaneCode.Services;
 using KaneCode.Services.Ai;
 
@@ -13,14 +14,18 @@ using System.Windows.Input;
 namespace KaneCode;
 
 /// <summary>
-/// Embedded settings view with categorized settings pages (General, Appearance, Hotkeys, Provider Settings, AI Settings).
+/// Embedded settings view with categorized settings pages.
 /// </summary>
 public partial class OptionsView : UserControl
 {
     internal const string ProviderSettingsCategoryName = "Provider Settings";
     internal const string AiSettingsCategoryName = "AI Settings";
 
+    private const string TextPreview = "Sphinx of black quartz, judge my vow.\n\nABCDEFGHIJKLMNOPQRSTUVWXYZ\nabcdefghijklmnopqrstuvwxyz\n0123456789  !? @ # % &";
+    private const string CodePreview = "string name = \"KaneCode\";\nif (name.Length > 0)\n{\n    Console.WriteLine(name);\n}";
+
     private bool _isInitializing = true;
+    private FontSettings _fonts = new();
     private readonly HotkeySettingsViewModel _hotkeyViewModel = new();
     private readonly AiSettingsViewModel _aiSettingsViewModel = new();
     private readonly string? _initialCategory;
@@ -83,6 +88,8 @@ public partial class OptionsView : UserControl
         ThemeComboBox.ItemsSource = _themeManager.AvailableThemes;
         ThemeComboBox.SelectedItem = _themeManager.CurrentTheme;
         ThemesEditor.SelectTheme(_themeManager.CurrentTheme);
+        _fonts = GeneralSettingsManager.LoadFonts();
+        UpdateFontButtons();
 
         // Bind the hotkeys page to its view model
         HotkeysPageBorder.DataContext = _hotkeyViewModel;
@@ -131,6 +138,7 @@ public partial class OptionsView : UserControl
         // Hide all pages
         GeneralPageBorder.Visibility = Visibility.Collapsed;
         AppearancePageBorder.Visibility = Visibility.Collapsed;
+        ThemePageBorder.Visibility = Visibility.Collapsed;
         HotkeysPageBorder.Visibility = Visibility.Collapsed;
         AiProvidersPageBorder.Visibility = Visibility.Collapsed;
         AiSettingsPageBorder.Visibility = Visibility.Collapsed;
@@ -143,6 +151,9 @@ public partial class OptionsView : UserControl
                 break;
             case "Appearance":
                 AppearancePageBorder.Visibility = Visibility.Visible;
+                break;
+            case "Theme":
+                ThemePageBorder.Visibility = Visibility.Visible;
                 break;
             case "Hotkeys":
                 HotkeysPageBorder.Visibility = Visibility.Visible;
@@ -218,6 +229,60 @@ public partial class OptionsView : UserControl
             _themeManager.CurrentTheme = theme;
             ThemesEditor.SelectTheme(theme);
         }
+    }
+
+    private void UpdateFontButtons()
+    {
+        CodeEditorFontButton.Content = FormatFontButton(_fonts.CodeEditor);
+        ApplicationFontButton.Content = FormatFontButton(_fonts.Application);
+        AiChatFontButton.Content = FormatFontButton(_fonts.AiChat);
+        PromptFontButton.Content = FormatFontButton(_fonts.Prompt);
+    }
+
+    private static string FormatFontButton(string? familyName) =>
+        $"{(string.IsNullOrWhiteSpace(familyName) ? "Default" : familyName)}…";
+
+    private void FontButton_Click(object sender, RoutedEventArgs e)
+    {
+        FontSettings updated = ((Button)sender).Name switch
+        {
+            nameof(CodeEditorFontButton) => _fonts with
+            {
+                CodeEditor = PickFont("Code Editor", _fonts.CodeEditor, FontSettings.DefaultCodeEditorFont, CodePreview)
+            },
+            nameof(ApplicationFontButton) => _fonts with
+            {
+                Application = PickFont("Application", _fonts.Application, FontSettings.DefaultApplicationFont)
+            },
+            nameof(AiChatFontButton) => _fonts with
+            {
+                AiChat = PickFont("AI Chat", _fonts.AiChat, FontSettings.DefaultAiChatFont)
+            },
+            nameof(PromptFontButton) => _fonts with
+            {
+                Prompt = PickFont("Prompt Area", _fonts.Prompt, FontSettings.DefaultPromptFont)
+            },
+            _ => _fonts
+        };
+
+        if (updated == _fonts)
+        {
+            return;
+        }
+
+        _fonts = updated;
+        _fonts.Apply(Application.Current.Resources);
+        GeneralSettingsManager.SaveFonts(_fonts);
+        UpdateFontButtons();
+    }
+
+    private string? PickFont(string role, string? familyName, string defaultFamily, string sample = TextPreview)
+    {
+        FontPickerDialog dialog = new(role, familyName, defaultFamily, sample)
+        {
+            Owner = Window.GetWindow(this)
+        };
+        return dialog.ShowDialog() == true ? dialog.SelectedFamilyName : familyName;
     }
 
     private void AssignKey_Click(object sender, RoutedEventArgs e)
