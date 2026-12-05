@@ -347,6 +347,11 @@
                                TextAlignment="Center"
                                TextWrapping="Wrap"
                                Foreground="{DynamicResource ErrorListForeground}" />
+                    <Button Content="Initialize Git Repository"
+                            Margin="0,16,0,0"
+                            Padding="12,4"
+                            HorizontalAlignment="Center"
+                            Command="{Binding InitializeGitRepositoryCommand}" />
                 </StackPanel>
             </Border>
         </Grid>
