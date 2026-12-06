@@ -689,11 +689,20 @@ public partial class AiChatPanel : UserControl
         ResetConversationsForWorkspace();
     }
 
+    /// <summary>
+    /// Reconciles the in-memory conversations with the given workspace path.
+    /// When the workspace changes, the persisted conversations are cleared (this is
+    /// the intended behavior between different projects). When the workspace is
+    /// unchanged — i.e. the same project is re-loaded — the conversations persist
+    /// and <see cref="OnProjectLoaded"/> applies any auto-context rules that never
+    /// got a chance to run before the project finished loading.
+    /// </summary>
     internal void ResetConversationsForWorkspace()
     {
         string? workspacePath = _workspacePathProvider?.Invoke();
         if (string.Equals(workspacePath, _conversationWorkspacePath, StringComparison.OrdinalIgnoreCase))
         {
+            OnProjectLoaded();
             return;
         }
 
@@ -703,6 +712,15 @@ public partial class AiChatPanel : UserControl
         _rawRequestPayloads.Clear();
         RefreshConversationSelector();
         RenderActiveConversation();
+
+        // A freshly created conversation for the new workspace should also pick up
+        // the auto-context rules immediately, even before the user starts a new chat.
+        if (!string.IsNullOrWhiteSpace(workspacePath))
+        {
+            ApplyAutoContextRules(EnsureActiveConversation());
+            RefreshConversationSelector();
+            RenderActiveConversation();
+        }
     }
 
     /// <summary>
@@ -1743,69 +1761,49 @@ public partial class AiChatPanel : UserControl
             return;
         }
 
-        IReadOnlyList<string> rules = Services.Ai.AutoContextSettingsManager.Load();
-        if (rules.Count == 0)
+        foreach (string path in Services.Ai.AutoContextSettingsManager.ResolveRuleMatches(projectRoot))
+        {
+            AddFileReferenceToConversation(conversation, path);
+        }
+    }
+
+    /// <summary>
+    /// Invoked when a project or solution finishes loading. Auto-context rules that
+    /// never got a chance to apply — because the conversation persisted from before
+    /// the project was loaded — are applied here. If the active conversation already
+    /// contains a submitted user prompt, the rules are ignored so established
+    /// conversations are never modified. Otherwise, a draft with no messages and no
+    /// references receives the rule matches directly, and a draft that already has
+    /// references is replaced with a fresh conversation.
+    /// </summary>
+    public void OnProjectLoaded()
+    {
+        if (_isStreaming)
+        {
+            // Never mutate a conversation that is mid-request.
+            return;
+        }
+
+        AiConversation conversation = EnsureActiveConversation();
+
+        bool hasSubmittedUserMessage = conversation.Messages.Any(message => message.Role == AiChatRole.User);
+        if (hasSubmittedUserMessage)
         {
             return;
         }
 
-        HashSet<string> skippedDirectories = new(StringComparer.OrdinalIgnoreCase)
+        if (conversation.References.Count == 0 && conversation.Messages.Count == 0)
         {
-            ".git", ".vs", ".idea",
-            "bin", "obj",
-            "node_modules", ".npm",
-            "packages", ".nuget",
-            "__pycache__", ".venv", "venv",
-        };
-
-        foreach (string rule in rules)
-        {
-            string trimmedRule = rule.Trim();
-            if (string.IsNullOrWhiteSpace(trimmedRule))
-            {
-                continue;
-            }
-
-            bool containsSeparator = trimmedRule.Contains(Path.DirectorySeparatorChar)
-                || trimmedRule.Contains(Path.AltDirectorySeparatorChar);
-
-            if (containsSeparator || Path.IsPathRooted(trimmedRule))
-            {
-                // Relative or absolute path — resolve exact location
-                string fullPath = Path.IsPathRooted(trimmedRule)
-                    ? Path.GetFullPath(trimmedRule)
-                    : Path.GetFullPath(Path.Combine(projectRoot, trimmedRule));
-
-                if (File.Exists(fullPath))
-                {
-                    AddFileReferenceToConversation(conversation, fullPath);
-                }
-            }
-            else
-            {
-                // Bare filename — search recursively from project root
-                try
-                {
-                    foreach (string path in Directory.EnumerateFiles(projectRoot, trimmedRule, SearchOption.AllDirectories))
-                    {
-                        if (IsInSkippedDirectory(path, skippedDirectories))
-                        {
-                            continue;
-                        }
-
-                        AddFileReferenceToConversation(conversation, path);
-                    }
-                }
-                catch (IOException)
-                {
-                    // Skip directories we can't enumerate
-                }
-                catch (UnauthorizedAccessException)
-                {
-                    // Skip directories we can't access
-                }
-            }
+            // Nothing submitted and no context attached yet — apply the rules directly.
+            ApplyAutoContextRules(conversation);
+            RefreshConversationSelector();
+            RenderActiveConversation();
+            return;
         }
+
+        // Draft with references but no user messages: start a new conversation so the
+        // rule matches apply cleanly without duplicating manually attached references.
+        NewConversationButton_Click(this, new RoutedEventArgs());
     }
 
     private static void AddFileReferenceToConversation(AiConversation conversation, string filePath)
@@ -1826,20 +1824,6 @@ public partial class AiChatPanel : UserControl
         catch (UnauthorizedAccessException)
         {
         }
-    }
-
-    private static bool IsInSkippedDirectory(string path, HashSet<string> skippedDirectories)
-    {
-        string[] parts = path.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        foreach (string part in parts)
-        {
-            if (skippedDirectories.Contains(part))
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     private void RefreshConversationSelector()
