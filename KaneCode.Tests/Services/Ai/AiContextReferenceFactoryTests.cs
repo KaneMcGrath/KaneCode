@@ -54,7 +54,8 @@ public sealed class AiContextReferenceFactoryTests : IDisposable
         AiChatReference reference = AiContextReferenceFactory.CreateExternalFolderReference(folderPath);
         string normalizedContext = reference.ToContextString().Replace("\r\n", "\n", StringComparison.Ordinal);
 
-        Assert.Contains("For this conversation, the agent may use read, list, and search", normalizedContext, StringComparison.Ordinal);
+        Assert.Contains("This folder is external context outside the loaded project", normalizedContext, StringComparison.Ordinal);
+        Assert.Contains("Use absolute paths to access this folder with file tools", normalizedContext, StringComparison.Ordinal);
         Assert.Contains("notes.txt", normalizedContext, StringComparison.Ordinal);
     }
 
