@@ -29,6 +29,41 @@ public sealed class SearchFilesToolTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData("path")]
+    [InlineData("directory")]
+    public async Task WhenGivenFileThenSearchesOnlyThatFile(string parameter)
+    {
+        await File.WriteAllTextAsync(Path.Combine(_projectRoot, "target.txt"), "first\nNeedle");
+        await File.WriteAllTextAsync(Path.Combine(_projectRoot, "other.txt"), "needle");
+        SearchFilesTool tool = new(() => _projectRoot);
+        JsonElement arguments = JsonSerializer.SerializeToElement(new Dictionary<string, string>
+        {
+            ["query"] = "needle",
+            [parameter] = "target.txt"
+        });
+
+        ToolCallResult result = await tool.ExecuteAsync(arguments);
+
+        Assert.True(result.Success);
+        Assert.Equal("target.txt:2: Needle", result.Output);
+    }
+
+    [Fact]
+    public async Task WhenPathIsDirectoryThenSearchesRecursivelyWithinIt()
+    {
+        string nested = Directory.CreateDirectory(Path.Combine(_projectRoot, "src", "nested")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(nested, "target.txt"), "needle");
+        await File.WriteAllTextAsync(Path.Combine(_projectRoot, "other.txt"), "needle");
+        SearchFilesTool tool = new(() => _projectRoot);
+        JsonElement arguments = JsonSerializer.SerializeToElement(new { query = "needle", path = "src" });
+
+        ToolCallResult result = await tool.ExecuteAsync(arguments);
+
+        Assert.True(result.Success);
+        Assert.Equal(Path.Combine("nested", "target.txt") + ":1: needle", result.Output);
+    }
+
     [Fact]
     public async Task WhenDirectoryIsInsideAttachedExternalFolderThenSearchesFiles()
     {

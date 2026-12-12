@@ -33,9 +33,9 @@ internal sealed class SearchFilesTool : IAgentTool
                     "type": "string",
                     "description": "The text or regex pattern to search for."
                 },
-                "directory": {
+                "path": {
                     "type": "string",
-                    "description": "Directory to search in. Can be absolute or relative to the loaded project root, or inside an attached external context folder for the current request. Defaults to the project root if omitted."
+                    "description": "File to search or directory to search recursively. Use a project-relative path or an absolute path within the project or an attached external context folder. Defaults to the project root."
                 },
                 "isRegex": {
                     "type": "boolean",
@@ -61,7 +61,7 @@ internal sealed class SearchFilesTool : IAgentTool
     public string Category => "Read Files";
 
     public string Description =>
-        "Search file contents recursively using a plain-text or regex query. " +
+        "Search a single file or recursively search a directory using plain text or a regex. " +
         $"Returns up to {MaxMatches} matches as 'file:line: snippet'. " +
         "Common noise directories (bin, obj, .git, node_modules, etc.) are excluded. Supports request-scoped external context folders.";
 
@@ -77,8 +77,10 @@ internal sealed class SearchFilesTool : IAgentTool
 
         string query = queryElement.GetString()!;
 
-        string? directoryArg = arguments.TryGetProperty("directory", out var dirElement)
-            ? dirElement.GetString()
+        // Older tool calls used "directory", including for single files.
+        string? path = arguments.TryGetProperty("path", out JsonElement pathElement) ||
+                       arguments.TryGetProperty("directory", out pathElement)
+            ? pathElement.GetString()
             : null;
 
         bool useRegex = arguments.TryGetProperty("isRegex", out var regexElement) &&
@@ -97,15 +99,15 @@ internal sealed class SearchFilesTool : IAgentTool
             }
         }
 
-        string resolvedRoot;
+        string resolvedPath;
 
         try
         {
-            resolvedRoot = string.IsNullOrWhiteSpace(directoryArg)
+            resolvedPath = string.IsNullOrWhiteSpace(path)
                 ? AgentToolPathResolver.GetProjectRootDirectory(_projectRootProvider)
                 : AgentToolPathResolver.ResolvePath(
                     _projectRootProvider,
-                    directoryArg,
+                    path,
                     _externalContextDirectoryRegistry?.GetAllowedDirectories());
         }
         catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or NotSupportedException or PathTooLongException)
@@ -113,16 +115,22 @@ internal sealed class SearchFilesTool : IAgentTool
             return Task.FromResult(ToolCallResult.Fail(ex.Message));
         }
 
-        if (string.IsNullOrWhiteSpace(resolvedRoot) || !Directory.Exists(resolvedRoot))
-        {
-            string label = string.IsNullOrWhiteSpace(directoryArg) ? "project root" : $"directory: {directoryArg}";
-            return Task.FromResult(ToolCallResult.Fail($"Directory not found: {label}"));
-        }
-
         try
         {
             List<string> matches = [];
-            SearchDirectory(resolvedRoot, resolvedRoot, query, regex, matches, cancellationToken);
+            if (File.Exists(resolvedPath))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                SearchFile(Path.GetDirectoryName(resolvedPath)!, resolvedPath, query, regex, matches);
+            }
+            else if (Directory.Exists(resolvedPath))
+            {
+                SearchDirectory(resolvedPath, resolvedPath, query, regex, matches, cancellationToken);
+            }
+            else
+            {
+                return Task.FromResult(ToolCallResult.Fail($"File or directory not found: {resolvedPath}"));
+            }
 
             if (matches.Count == 0)
             {
