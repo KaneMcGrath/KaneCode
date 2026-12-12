@@ -574,7 +574,7 @@ internal sealed class V1CompletionsProvider : IAiProvider, IDisposable
                         writer.WriteString("type", "function");
                         writer.WriteStartObject("function");
                         writer.WriteString("name", tc.FunctionName);
-                        writer.WriteString("arguments", tc.ArgumentsJson);
+                        writer.WriteString("arguments", AgentToolArgumentsParser.GetHistoryArguments(tc));
                         writer.WriteEndObject();
                         writer.WriteEndObject();
                     }

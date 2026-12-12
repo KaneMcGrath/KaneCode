@@ -11,6 +11,26 @@ internal static class AgentToolArgumentsParser
 {
     private const string ReadFileToolName = "read";
 
+    // llama-server parses historical arguments again before generating the next turn.
+    // Keep the call ID and its result paired without replaying invalid JSON.
+    public static string GetHistoryArguments(AiToolCallRequest call)
+    {
+        if (string.IsNullOrWhiteSpace(call.ArgumentsJson))
+        {
+            return "{}";
+        }
+
+        try
+        {
+            using JsonDocument arguments = Parse(call.FunctionName, call.ArgumentsJson);
+            return arguments.RootElement.GetRawText();
+        }
+        catch (JsonException)
+        {
+            return "{}";
+        }
+    }
+
     public static JsonDocument Parse(string toolName, string argumentsJson)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(toolName);

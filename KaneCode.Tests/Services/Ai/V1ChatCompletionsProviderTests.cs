@@ -5,6 +5,35 @@ namespace KaneCode.Tests.Services.Ai;
 
 public class V1ChatCompletionsProviderTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TruncatedParallelCallDoesNotBreakHistory(bool chat)
+    {
+        const string truncated = "{\"path\":\"a\"";
+        const string valid = "{\"path\":\"b\"}";
+        AiChatMessage[] history =
+        [
+            new(AiChatRole.Assistant, "")
+            {
+                ToolCalls = [new("bad", "edit", truncated), new("good", "read", valid)]
+            },
+            new(AiChatRole.Tool, "Invalid JSON") { ToolCallId = "bad" },
+            new(AiChatRole.Tool, "Success") { ToolCallId = "good" }
+        ];
+
+        JsonElement messages = chat
+            ? V1ChatCompletionsProvider.SerializeMessages(history)
+            : V1CompletionsProvider.SerializeMessages(history);
+        JsonElement calls = messages[0].GetProperty("tool_calls");
+        Assert.Equal("{}", calls[0].GetProperty("function").GetProperty("arguments").GetString());
+        Assert.Equal(valid, calls[1].GetProperty("function").GetProperty("arguments").GetString());
+        Assert.Equal("bad", calls[0].GetProperty("id").GetString());
+        Assert.Equal("bad", messages[1].GetProperty("tool_call_id").GetString());
+        Assert.Equal("Invalid JSON", messages[1].GetProperty("content").GetString());
+        Assert.Equal(truncated, history[0].ToolCalls![0].ArgumentsJson);
+    }
+
     [Fact]
     public void WhenStreamingEnabledThenRequestPayloadSetsStreamTrue()
     {
