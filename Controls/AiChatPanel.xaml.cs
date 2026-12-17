@@ -3834,11 +3834,9 @@ public partial class AiChatPanel : UserControl
         return conversation.SystemPrompt ?? _activeMode?.BuildSystemPrompt(toolsDef);
     }
 
-    private async Task SendMessageAsync()
+    private async Task SendMessageAsync(AiChatMessage? editTarget = null, string? editedText = null)
     {
-
-
-        string? text = InputBox.Text?.Trim();
+        string? text = (editTarget is null ? InputBox.Text : editedText)?.Trim();
         if (string.IsNullOrEmpty(text))
         {
             return;
@@ -3865,10 +3863,21 @@ public partial class AiChatPanel : UserControl
             return;
         }
 
-        InputBox.Text = string.Empty;
-
-        string outboundUserContent;
-        string displayedUserContent;
+        string? selectionContext = _pendingSelectionContext;
+        if (editTarget is null)
+        {
+            InputBox.Text = string.Empty;
+            _pendingSelectionContext = null;
+        }
+        else
+        {
+            conversation = conversation.ForkBefore(editTarget, CreateConversationTitle(text));
+            selectionContext = editTarget.SelectionContext;
+            _conversations.Insert(0, conversation);
+            _activeConversation = conversation;
+            _rawRequestPayloads.Clear();
+            RebuildConversationDisplay();
+        }
 
         // Inject project-wide system context once per conversation
         if (!conversation.ProjectContextInjected)
@@ -3909,26 +3918,24 @@ public partial class AiChatPanel : UserControl
             }
         }
 
-        string pendingContext = BuildPendingPromptContext(pendingReferences, _pendingSelectionContext);
-
-        _pendingSelectionContext = null;
+        string pendingContext = BuildPendingPromptContext(pendingReferences, selectionContext);
 
         _externalContextDirectoryRegistry?.SetAllowedDirectories(pendingExternalDirectories);
 
-        outboundUserContent = string.IsNullOrWhiteSpace(pendingContext)
+        string outboundUserContent = string.IsNullOrWhiteSpace(pendingContext)
             ? text
             : $"{pendingContext}\n\n{text}";
 
-        displayedUserContent = GetDisplayedUserMessageContent(text, outboundUserContent, IsRawTextModeEnabled());
-
-        AppendUserMessage(displayedUserContent);
-
         AiChatMessage userMessage = new(AiChatRole.User, text)
         {
+            References = pendingReferences,
+            SelectionContext = selectionContext,
+            PriorModelUses = [.. conversation.ModelUses],
             RequestContent = outboundUserContent,
             Images = pendingImages.Count > 0 ? pendingImages : null
         };
         conversation.Messages.Add(userMessage);
+        AppendUserMessage(userMessage);
         conversation.IsDraft = false;
         CaptureConversationProvider(conversation);
         TouchConversation(conversation);
@@ -3936,7 +3943,7 @@ public partial class AiChatPanel : UserControl
         List<AiChatMessage> requestConversationHistory = BuildRequestConversationHistory(conversation.Messages, outboundUserContent);
 
         // Stream assistant response
-        _isStreaming = true;
+        SetStreaming(true);
         SendButton.IsEnabled = true;
         SendButton.Content = "⏹ Stop";
         SendButton.Click -= SendButton_Click;
@@ -4690,7 +4697,7 @@ public partial class AiChatPanel : UserControl
 
             await Dispatcher.InvokeAsync(() =>
             {
-                _isStreaming = false;
+                SetStreaming(false);
                 SendButton.Content = "Send";
                 SendButton.IsEnabled = true;
                 SendButton.Click -= StopButton_Click;
@@ -5111,20 +5118,37 @@ public partial class AiChatPanel : UserControl
 
     // ── Message rendering ──────────────────────────────────────────
 
-    private void AppendUserMessage(string text)
+    private void SetStreaming(bool streaming)
     {
-        if (IsRawTextModeEnabled())
+        _isStreaming = streaming;
+        foreach (AiUserMessage row in MessagePanel.Children.OfType<AiUserMessage>())
         {
-            AppendRawTranscriptEntry("User", text, FindBrush("AiChatUserForeground"));
-            return;
+            row.EditButton.IsEnabled = !streaming;
+            row.EditView.IsEnabled = !streaming;
         }
+    }
 
+    private void AppendUserMessage(AiChatMessage message)
+    {
+        bool raw = IsRawTextModeEnabled();
+        string text = GetDisplayedUserMessageContent(message.Content, message.RequestContent ?? message.Content, raw);
+        UIElement body = raw
+            ? CreateRawTranscriptEntry("User", text, FindBrush("AiChatUserForeground"))
+            : CreateUserBubble(text);
+        AiUserMessage row = new(body, message.Content, edited => SendMessageAsync(message, edited));
+        row.EditButton.IsEnabled = !_isStreaming;
+        MessagePanel.Children.Add(row);
+        MessageScroller.ScrollToEnd();
+    }
+
+    private Border CreateUserBubble(string text)
+    {
         Border border = new()
         {
             Background = FindBrush("AiChatUserBubble"),
             CornerRadius = new CornerRadius(6),
             Padding = new Thickness(10, 6, 10, 6),
-            Margin = new Thickness(40, 4, 8, 4),
+            Margin = new Thickness(16, 0, 0, 0),
             HorizontalAlignment = HorizontalAlignment.Right
         };
 
@@ -5141,8 +5165,7 @@ public partial class AiChatPanel : UserControl
 
         RenderPlainTextInto(rtb, text, FindBrush("AiChatUserForeground"), 18, useMonospace: IsRawTextModeEnabled());
         border.Child = rtb;
-        MessagePanel.Children.Add(border);
-        MessageScroller.ScrollToEnd();
+        return border;
     }
 
     /// <summary>
@@ -5255,7 +5278,7 @@ public partial class AiChatPanel : UserControl
                     lastAssistantBlock = null;
                     break;
                 case AiChatRole.User:
-                    AppendUserMessage(message.Content);
+                    AppendUserMessage(message);
                     lastAssistantContainer = null;
                     lastAssistantBlock = null;
                     break;
@@ -5352,10 +5375,15 @@ public partial class AiChatPanel : UserControl
     {
         foreach (AiChatMessage message in conversation.Messages)
         {
+            if (message.Role == AiChatRole.User)
+            {
+                AppendUserMessage(message);
+                continue;
+            }
+
             string label = message.Role switch
             {
                 AiChatRole.System => "System",
-                AiChatRole.User => "User",
                 AiChatRole.Assistant => "Assistant",
                 AiChatRole.Tool => $"Tool Result ({message.ToolCallId})",
                 _ => "Unknown"
@@ -6144,7 +6172,7 @@ public partial class AiChatPanel : UserControl
         MessageScroller.ScrollToEnd();
     }
 
-    private TextBox AppendRawTranscriptEntry(string label, string content, Brush foreground, UIElement? insertBefore = null)
+    private static TextBox CreateRawTranscriptEntry(string label, string content, Brush foreground)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(label);
         ArgumentNullException.ThrowIfNull(content);
@@ -6168,6 +6196,12 @@ public partial class AiChatPanel : UserControl
         textBlock.SetResourceReference(Control.FontFamilyProperty, FontSettings.AiChatRawFontFamily);
         textBlock.FocusVisualStyle = null;
 
+        return textBlock;
+    }
+
+    private TextBox AppendRawTranscriptEntry(string label, string content, Brush foreground, UIElement? insertBefore = null)
+    {
+        TextBox textBlock = CreateRawTranscriptEntry(label, content, foreground);
         if (insertBefore is not null)
         {
             int index = MessagePanel.Children.IndexOf(insertBefore);

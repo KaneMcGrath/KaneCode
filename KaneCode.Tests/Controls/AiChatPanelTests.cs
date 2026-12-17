@@ -12,6 +12,80 @@ namespace KaneCode.Tests.Controls;
 public class AiChatPanelTests
 {
     [Fact]
+    public void ForkKeepsHistoryBeforeSelectedOccurrenceAndLeavesOriginalIntact()
+    {
+        AiConversation original = new() { ProjectContextInjected = true, EnabledTools = ["read"] };
+        AiChatMessage first = new(AiChatRole.User, "Repeat");
+        AiChatMessage reply = new(AiChatRole.Assistant, "Answer");
+        AiChatMessage second = first with { };
+        original.Messages.AddRange([first, reply, second, new(AiChatRole.Assistant, "Later")]);
+
+        AiConversation fork = original.ForkBefore(second, "Changed");
+        fork.EnabledTools!.Clear();
+        fork.Messages.Add(new AiChatMessage(AiChatRole.User, "Changed"));
+
+        Assert.Equal(["Repeat", "Answer", "Changed"], fork.Messages.Select(message => message.Content));
+        Assert.True(fork.ProjectContextInjected);
+        Assert.Contains("read", original.EnabledTools!);
+        Assert.Equal(4, original.Messages.Count);
+        Assert.Same(second, original.Messages[2]);
+        Assert.Throws<ArgumentException>(() => original.ForkBefore(reply, "Invalid"));
+        Assert.Throws<ArgumentException>(() => original.ForkBefore(first with { }, "Missing"));
+    }
+
+    [Fact]
+    public void FirstMessageForkRestoresTheReferencesFromThatTurn()
+    {
+        AiChatReference file = new(AiReferenceKind.File, "first.cs") { Content = "first" };
+        AiChatMessage first = new(AiChatRole.User, "Explain") { References = [file] };
+        AiConversation original = new();
+        original.Messages.Add(first);
+        original.References.Add(new AiChatReference(AiReferenceKind.File, "later.cs"));
+
+        AiConversation fork = original.ForkBefore(first, "Revise");
+
+        Assert.Empty(fork.Messages);
+        Assert.Equal("Fork: Revise", fork.Title);
+        Assert.Equal("first.cs", Assert.Single(fork.References).FullPath);
+        Assert.Equal("later.cs", Assert.Single(original.References).FullPath);
+    }
+
+    [Fact]
+    public void InlineEditorSubmitsRevisedTextAndRejectsBlankInput()
+    {
+        Exception? failure = null;
+        Thread thread = new(() =>
+        {
+            try
+            {
+                string? submitted = null;
+                AiUserMessage row = new(new System.Windows.Controls.TextBlock(), "Original", text =>
+                {
+                    submitted = text;
+                    return Task.CompletedTask;
+                });
+                row.EditButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+                Assert.Equal(Visibility.Visible, row.EditView.Visibility);
+                Assert.Equal("Original", row.Editor.Text);
+                row.Editor.Text = "  ";
+                Assert.False(row.ForkButton.IsEnabled);
+                row.Editor.Text = "Revised";
+                Assert.True(row.ForkButton.IsEnabled);
+                row.ForkButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+                Assert.Equal("Revised", submitted);
+            }
+            catch (Exception exception)
+            {
+                failure = exception;
+            }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+        Assert.Null(failure);
+    }
+
+    [Fact]
     public void WhenRawTextModeDisabledThenDisplayedUserContentMatchesTypedText()
     {
         string typedText = "Explain this file";

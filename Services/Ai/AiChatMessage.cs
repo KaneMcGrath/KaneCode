@@ -30,6 +30,11 @@ internal sealed record AiChatImagePart(string Base64Data, string MimeType);
 /// </summary>
 internal sealed record AiChatMessage(AiChatRole Role, string Content)
 {
+    // Local context for resubmitting this turn without including later attachments.
+    internal IReadOnlyList<KaneCode.Models.AiChatReference> References { get; init; } = [];
+    internal string? SelectionContext { get; init; }
+    internal IReadOnlyList<AiConversationModelUse> PriorModelUses { get; init; } = [];
+
     /// <summary>Exact user content sent to the model, including one-shot context.</summary>
     public string? RequestContent { get; init; }
 

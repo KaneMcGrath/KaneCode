@@ -53,6 +53,34 @@ internal sealed class AiConversation
     public List<AiChatMessage> Messages { get; } = [];
 
     public List<AiChatReference> References { get; } = [];
+
+    public AiConversation ForkBefore(AiChatMessage target, string title)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(title);
+        // Records with identical prompts can occur at different points in the same chat.
+        int index = Messages.FindIndex(message => ReferenceEquals(message, target));
+        if (index < 0 || target.Role != AiChatRole.User)
+        {
+            throw new ArgumentException("Select a user message from this conversation.", nameof(target));
+        }
+
+        AiConversation fork = new()
+        {
+            Title = $"Fork: {title}",
+            ProjectContextInjected = ProjectContextInjected,
+            EnabledTools = EnabledTools is null ? null : new HashSet<string>(EnabledTools, EnabledTools.Comparer),
+            SystemPrompt = SystemPrompt,
+            BaseModeId = BaseModeId,
+            ModeId = ModeId,
+            CurrentProviderId = CurrentProviderId,
+            CurrentProviderLabel = CurrentProviderLabel,
+            CurrentModelId = CurrentModelId
+        };
+        fork.Messages.AddRange(Messages.Take(index));
+        fork.ModelUses.AddRange(target.PriorModelUses);
+        fork.References.AddRange(target.References);
+        return fork;
+    }
 }
 
 internal sealed record AiConversationModelUse(string ProviderId, string ProviderName, string ModelId, string? ProviderLabel = null);
