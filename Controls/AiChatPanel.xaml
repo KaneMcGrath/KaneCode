@@ -6,13 +6,17 @@
     <UserControl.Resources>
         <local:ModeDropdownTemplateSelector x:Key="ModeDropdownTemplateSelector" />
     </UserControl.Resources>
-    <Grid>
-    <DockPanel Background="{DynamicResource AiChatBackground}"
+    <Grid x:Name="ChatLayout" Background="{DynamicResource AiChatBackground}"
                AllowDrop="True"
                PreviewDragOver="AiChatPanel_PreviewDragOver"
                PreviewDragLeave="AiChatPanel_PreviewDragLeave"
                PreviewDrop="AiChatPanel_PreviewDrop">
 
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition x:Name="ComposerColumn" Width="0" />
+            <ColumnDefinition x:Name="ChatColumn" Width="*" />
+        </Grid.ColumnDefinitions>
+    <DockPanel x:Name="ChatPane" Grid.Column="1">
         <!-- Header -->
         <Border DockPanel.Dock="Top"
                 Background="{DynamicResource AiChatHeaderBackground}"
@@ -451,115 +455,120 @@
             </StackPanel>
         </Border>
 
-        <!-- Reference bar (Add/Paste buttons only; context is shown inline) -->
-        <Border DockPanel.Dock="Bottom"
-                Background="{DynamicResource AiChatInputBackground}"
-                Padding="4,3"
-                BorderThickness="0,1,0,0"
-                BorderBrush="{DynamicResource AiChatBorder}">
-            <DockPanel LastChildFill="False">
-                <Button x:Name="ReasoningButton" DockPanel.Dock="Right" Content="Reasoning: unavailable" IsEnabled="False"
-                        Click="ReasoningButton_Click" Padding="6,2" FontSize="11" Background="Transparent"
-                        Foreground="{DynamicResource AiChatForeground}" BorderThickness="0" Cursor="Hand" />
-                <Button x:Name="AddReferenceButton"
-                        Content="&#x1F4CE; Add"
-                        Click="AddReferenceButton_Click"
-                        Padding="6,2"
-                        FontSize="11"
-                        Foreground="{DynamicResource AiChatForeground}"
-                        Background="Transparent"
-                        BorderThickness="0"
-                        Cursor="Hand"
-                        VerticalAlignment="Center" />
-                <Button x:Name="PasteImageButton"
-                        Content="&#x1F5BC;&#xFE0F; Paste"
-                        Click="PasteImageButton_Click"
-                        Padding="6,2"
-                        Margin="4,0,0,0"
-                        FontSize="11"
-                        Foreground="{DynamicResource AiChatForeground}"
-                        Background="Transparent"
-                        BorderThickness="0"
-                        Cursor="Hand"
-                        VerticalAlignment="Center"
-                        ToolTip="Paste an image from the clipboard as vision context for the next message." />
-            </DockPanel>
-        </Border>
+        <DockPanel x:Name="Composer" DockPanel.Dock="Bottom">
+            <!-- Reference bar (Add/Paste buttons only; context is shown inline) -->
+            <Border DockPanel.Dock="Bottom"
+                    Background="{DynamicResource AiChatInputBackground}"
+                    Padding="4,3"
+                    BorderThickness="0,1,0,0"
+                    BorderBrush="{DynamicResource AiChatBorder}">
+                <DockPanel LastChildFill="False">
+                    <Button x:Name="ReasoningButton" DockPanel.Dock="Right" Content="Reasoning: unavailable" IsEnabled="False"
+                            Click="ReasoningButton_Click" Padding="6,2" FontSize="11" Background="Transparent"
+                            Foreground="{DynamicResource AiChatForeground}" BorderThickness="0" Cursor="Hand" />
+                    <Button x:Name="AddReferenceButton"
+                            Content="&#x1F4CE; Add"
+                            Click="AddReferenceButton_Click"
+                            Padding="6,2"
+                            FontSize="11"
+                            Foreground="{DynamicResource AiChatForeground}"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Cursor="Hand"
+                            VerticalAlignment="Center" />
+                    <Button x:Name="PasteImageButton"
+                            Content="&#x1F5BC;&#xFE0F; Paste"
+                            Click="PasteImageButton_Click"
+                            Padding="6,2"
+                            Margin="4,0,0,0"
+                            FontSize="11"
+                            Foreground="{DynamicResource AiChatForeground}"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Cursor="Hand"
+                            VerticalAlignment="Center"
+                            ToolTip="Paste an image from the clipboard as vision context for the next message." />
+                </DockPanel>
+            </Border>
 
-        <!-- Input area -->
-        <Border DockPanel.Dock="Bottom"
-                Background="{DynamicResource AiChatInputBackground}"
-                Padding="6,6"
-                BorderThickness="0,1,0,0"
-                BorderBrush="{DynamicResource AiChatBorder}">
-            <Grid x:Name="InputPanelContainer">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                </Grid.RowDefinitions>
+            <StackPanel x:Name="MentionHost" DockPanel.Dock="Top" />
 
-                <!-- Textbox fills column 0 (spanning both rows so buttons sit flush to its right) -->
-                <TextBox x:Name="InputBox"
-                         Grid.Column="0"
-                         Grid.RowSpan="2"
-                         AcceptsReturn="True"
-                         TextWrapping="Wrap"
-                         Height="120"
-                         VerticalScrollBarVisibility="Auto"
-                         FontSize="13"
-                         FontFamily="{DynamicResource PromptFontFamily}"
-                         Foreground="{DynamicResource AiChatForeground}"
-                         Background="{DynamicResource AiChatInputBackground}"
-                         CaretBrush="{DynamicResource AiChatForeground}"
-                         BorderThickness="1"
-                         BorderBrush="{DynamicResource AiChatBorder}"
-                         Padding="6,4"
-                         SpellCheck.IsEnabled="True"
-                         Language="en-US"
-                         PreviewKeyDown="InputBox_PreviewKeyDown"
-                         TextChanged="InputBox_TextChanged"
-                         ContextMenuOpening="InputBox_ContextMenuOpening" />
+            <!-- Input area -->
+            <Border DockPanel.Dock="Bottom"
+                    Background="{DynamicResource AiChatInputBackground}"
+                    Padding="6,6"
+                    BorderThickness="0,1,0,0"
+                    BorderBrush="{DynamicResource AiChatBorder}">
+                <Grid x:Name="InputPanelContainer">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
 
-                <!-- Expand button at top of column 1, left-aligned to sit against the textbox edge -->
-                <Button x:Name="ExpandButton"
-                        Grid.Column="1"
-                        Grid.Row="0"
-                        Content="⛶"
-                        Click="ExpandButton_Click"
-                        FontSize="12"
-                        Padding="1,0"
-                        Width="20"
-                        Height="18"
-                        Margin="4,0,0,0"
-                        HorizontalAlignment="Left"
-                        VerticalAlignment="Top"
-                        Foreground="{DynamicResource AiChatForeground}"
-                        Background="{DynamicResource AiChatInputBackground}"
-                        BorderThickness="1"
-                        BorderBrush="{DynamicResource AiChatBorder}"
-                        Cursor="Hand"
-                        ToolTip="Open expanded input window" />
+                    <!-- Textbox fills column 0 (spanning both rows so buttons sit flush to its right) -->
+                    <TextBox x:Name="InputBox"
+                             Grid.Column="0"
+                             Grid.RowSpan="2"
+                             AcceptsReturn="True"
+                             TextWrapping="Wrap"
+                             Height="120"
+                             VerticalScrollBarVisibility="Auto"
+                             FontSize="13"
+                             FontFamily="{DynamicResource PromptFontFamily}"
+                             Foreground="{DynamicResource AiChatForeground}"
+                             Background="{DynamicResource AiChatInputBackground}"
+                             CaretBrush="{DynamicResource AiChatForeground}"
+                             BorderThickness="1"
+                             BorderBrush="{DynamicResource AiChatBorder}"
+                             Padding="6,4"
+                             SpellCheck.IsEnabled="True"
+                             Language="en-US"
+                             PreviewKeyDown="InputBox_PreviewKeyDown"
+                             TextChanged="InputBox_TextChanged"
+                             ContextMenuOpening="InputBox_ContextMenuOpening" />
 
-                <!-- Send button at bottom of column 1 -->
-                <Button x:Name="SendButton"
-                        Grid.Column="1"
-                        Grid.Row="1"
-                        Content="Send"
-                        Click="SendButton_Click"
-                        Padding="12,4"
-                        Margin="6,0,0,0"
-                        FontSize="12"
-                        VerticalAlignment="Bottom"
-                        Foreground="{DynamicResource AiChatSendButtonForeground}"
-                        Background="{DynamicResource AiChatSendButtonBackground}"
-                        BorderThickness="0"
-                        Cursor="Hand" />
-            </Grid>
-        </Border>
+                    <!-- Expand button at top of column 1, left-aligned to sit against the textbox edge -->
+                    <Button x:Name="ExpandButton"
+                            Grid.Column="1"
+                            Grid.Row="0"
+                            Content="⛶"
+                            Click="ExpandButton_Click"
+                            FontSize="12"
+                            Padding="1,0"
+                            Width="20"
+                            Height="18"
+                            Margin="4,0,0,0"
+                            HorizontalAlignment="Left"
+                            VerticalAlignment="Top"
+                            Foreground="{DynamicResource AiChatForeground}"
+                            Background="{DynamicResource AiChatInputBackground}"
+                            BorderThickness="1"
+                            BorderBrush="{DynamicResource AiChatBorder}"
+                            Cursor="Hand"
+                            ToolTip="Expand input" />
+
+                    <!-- Send button at bottom of column 1 -->
+                    <Button x:Name="SendButton"
+                            Grid.Column="1"
+                            Grid.Row="1"
+                            Content="Send"
+                            Click="SendButton_Click"
+                            Padding="12,4"
+                            Margin="6,0,0,0"
+                            FontSize="12"
+                            VerticalAlignment="Bottom"
+                            Foreground="{DynamicResource AiChatSendButtonForeground}"
+                            Background="{DynamicResource AiChatSendButtonBackground}"
+                            BorderThickness="0"
+                            Cursor="Hand" />
+                </Grid>
+            </Border>
+
+        </DockPanel>
 
         <!-- Message area (scrollable) -->
         <Grid Background="{DynamicResource AiChatBackground}"
@@ -765,7 +774,7 @@
     </DockPanel>
 
     <!-- Drag & drop highlight overlay: shown while dragging files over the chat panel -->
-    <Border x:Name="DropHighlightBorder"
+    <Border x:Name="DropHighlightBorder" Grid.ColumnSpan="2"
             BorderBrush="{DynamicResource AiChatSendButtonBackground}"
             BorderThickness="2.5"
             Background="{DynamicResource AiChatHeaderBackground}"

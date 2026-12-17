@@ -672,7 +672,9 @@ ResizeMode="CanResizeWithGrip">
                                                      CanHide="True"
                                                      CanAutoHide="True"
                                                      ContentId="AiChatPane">
-                            <controls:AiChatPanel x:Name="AiChatPanel" />
+                            <Grid x:Name="DockedChatHost">
+                                <controls:AiChatPanel x:Name="AiChatPanel" />
+                            </Grid>
                         </avalonDock:LayoutAnchorable>
                         <avalonDock:LayoutAnchorable x:Name="PowerShellAnchorable" Title="PowerShell"
                                                      CanClose="False"
@@ -686,6 +688,8 @@ ResizeMode="CanResizeWithGrip">
                 </avalonDock:LayoutPanel>
             </avalonDock:LayoutRoot>
         </avalonDock:DockingManager>
+
+        <Grid x:Name="ExpandedChatHost" Grid.Row="1" Visibility="Collapsed" />
 
         <!-- Status bar -->
         <Border Grid.Row="2" Background="{DynamicResource StatusBarBackground}">

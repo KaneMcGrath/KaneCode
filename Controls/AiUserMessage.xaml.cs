@@ -9,12 +9,15 @@ public partial class AiUserMessage : UserControl
     private readonly string _original;
     private readonly Func<string, Task> _send;
 
-    internal AiUserMessage(UIElement body, string original, Func<string, Task> send)
+    private readonly Action<TextBox> _expand;
+
+    internal AiUserMessage(UIElement body, string original, Func<string, Task> send, Action<TextBox> expand)
     {
         InitializeComponent();
         Body.Content = body;
         _original = original;
         _send = send;
+        _expand = expand;
         Editor.TextChanged += (_, _) => ForkButton.IsEnabled = !string.IsNullOrWhiteSpace(Editor.Text);
     }
 
@@ -34,17 +37,9 @@ public partial class AiUserMessage : UserControl
         EditButton.Focus();
     }
 
-    private async void Expand_Click(object sender, RoutedEventArgs e)
+    private void Expand_Click(object sender, RoutedEventArgs e)
     {
-        AiChatInputWindow popup = new(Editor.Text, Window.GetWindow(this));
-        bool send = popup.ShowDialog() == true;
-        Editor.Text = popup.InputBox.Text;
-        Editor.CaretIndex = Editor.Text.Length;
-        Editor.Focus();
-        if (send)
-        {
-            await _send(Editor.Text);
-        }
+        _expand(Editor);
     }
 
     private async void Fork_Click(object sender, RoutedEventArgs e)

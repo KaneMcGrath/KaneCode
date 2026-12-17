@@ -706,6 +706,7 @@ public partial class AiChatPanel : UserControl
             return;
         }
 
+        SetExpanded(false);
         _conversationWorkspacePath = workspacePath;
         _conversations.Clear();
         _activeConversation = null;
@@ -2083,7 +2084,7 @@ public partial class AiChatPanel : UserControl
 
     /// <summary>
     /// Shared clipboard-image paste logic used by both the inline input and the expanded
-    /// input window. Reads an image from the clipboard and attaches it as vision context.
+    /// input view. Reads an image from the clipboard and attaches it as vision context.
     /// </summary>
     private void PasteImageFromClipboard()
     {
@@ -2565,52 +2566,88 @@ public partial class AiChatPanel : UserControl
 
     private async void SendButton_Click(object sender, RoutedEventArgs e)
     {
-        await SendMessageAsync();
+        await SendMessageAsync(_expandedTarget, InputBox.Text);
     }
 
-    /// <summary>
-    /// Opens the expanded input popup window. While the popup is open, the inline
-    /// input box and send button are hidden. When the popup closes (either by sending
-    /// or dismissing), the inline controls are restored.
-    /// </summary>
+    internal event Action<bool>? ExpansionChanged;
+    private bool _isExpanded;
+    private AiChatMessage? _expandedTarget;
+    private TextBox? _originalEditor;
+    private HashSet<AiChatReference> _draftReferences = [];
+    private string _savedDraft = string.Empty;
+
     private void ExpandButton_Click(object sender, RoutedEventArgs e)
     {
-        var popup = new AiChatInputWindow(InputBox.Text, Window.GetWindow(this));
+        SetExpanded(!_isExpanded);
+    }
 
-        // Wire up the send event: populate the main input and trigger sending
-        popup.SendRequested += async text =>
+    private void ExpandEdit(AiChatMessage target, TextBox editor)
+    {
+        if (_originalEditor == editor)
         {
-            InputBox.Text = text;
-            await SendMessageAsync();
-        };
+            SetExpanded(false);
+            return;
+        }
 
-        // Allow pasting images into the expanded input window (Ctrl+V) just like the inline box.
-        popup.InputBox.PreviewKeyDown += (_, args) =>
+        if (_isStreaming || _expandedTarget is not null)
         {
-            if (args.Key == Key.V &&
-                (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
+            return;
+        }
+
+        _draftReferences = [.. EnsureActiveConversation().References];
+        _savedDraft = InputBox.Text;
+        _expandedTarget = target;
+        _originalEditor = editor;
+        InputBox.Text = editor.Text;
+        InputBox.CaretIndex = editor.CaretIndex;
+        SetMessageEditingEnabled(false);
+        ConversationBrowserButton.IsEnabled = NewConversationButton.IsEnabled = ClearButton.IsEnabled = false;
+        SetExpanded(true);
+    }
+
+    private void SetExpanded(bool expanded)
+    {
+        if (_isExpanded == expanded)
+        {
+            return;
+        }
+
+        _isExpanded = expanded;
+        DismissMentionPopup();
+        if (expanded)
+        {
+            double width = Application.Current?.MainWindow?.ActualWidth ?? 0;
+            double share = width > 0 ? Math.Clamp(ActualWidth / width, 0.25, 0.65) : 0.35;
+            ComposerColumn.Width = new GridLength(1 - share, GridUnitType.Star);
+            ChatColumn.Width = new GridLength(share, GridUnitType.Star);
+            ChatPane.Children.Remove(Composer);
+            ChatLayout.Children.Add(Composer);
+        }
+        else
+        {
+            ChatLayout.Children.Remove(Composer);
+            ChatPane.Children.Insert(ChatPane.Children.Count - 1, Composer);
+            ComposerColumn.Width = new GridLength(0);
+            ChatColumn.Width = new GridLength(1, GridUnitType.Star);
+            if (_originalEditor is not null)
             {
-                PasteImageFromClipboard();
+                _originalEditor.Text = InputBox.Text;
+                _originalEditor.CaretIndex = InputBox.CaretIndex;
+                _originalEditor = null;
+                _draftReferences.Clear();
+                SetMessageEditingEnabled(true);
+                _expandedTarget = null;
+                InputBox.Text = _savedDraft;
+                _savedDraft = string.Empty;
+                ConversationBrowserButton.IsEnabled = NewConversationButton.IsEnabled = ClearButton.IsEnabled = true;
             }
-        };
+        }
 
-        // Hide the inline input controls while the popup is open
-        InputPanelContainer.Visibility = Visibility.Collapsed;
-
-        popup.Closed += (_, _) =>
-        {
-            // Restore the inline input controls when the popup is dismissed
-            InputPanelContainer.Visibility = Visibility.Visible;
-
-            // If the user closed without sending, sync any typed text back
-            if (popup.DialogResult != true && !string.IsNullOrWhiteSpace(popup.InputBox.Text))
-            {
-                InputBox.Text = popup.InputBox.Text;
-                InputBox.CaretIndex = InputBox.Text.Length;
-            }
-        };
-
-        popup.ShowDialog();
+        InputBox.Height = expanded ? double.NaN : 120;
+        ExpandButton.Content = expanded ? "↙" : "⛶";
+        ExpandButton.ToolTip = expanded ? "Collapse input (Esc)" : "Expand input";
+        ExpansionChanged?.Invoke(expanded);
+        Dispatcher.InvokeAsync(() => InputBox.Focus(), DispatcherPriority.Input);
     }
 
     /// <summary>
@@ -2719,6 +2756,18 @@ public partial class AiChatPanel : UserControl
                 DismissMentionPopup();
                 return;
             }
+        }
+
+        if (_isExpanded)
+        {
+            if (e.Key == Key.Escape)
+            {
+                e.Handled = true;
+                SetExpanded(false);
+            }
+
+            // Let AcceptsReturn insert newlines. Only the button sends.
+            return;
         }
 
         if (e.Key != Key.Enter)
@@ -3021,19 +3070,7 @@ public partial class AiChatPanel : UserControl
 
             _mentionPopup.MouseDoubleClick += (_, _) => AcceptMentionSelection();
 
-            // Insert popup just above the input area border
-            var inputBorder = InputBox.Parent as DockPanel;
-            var inputContainer = inputBorder?.Parent as Border;
-            if (inputContainer is not null)
-            {
-                var parentPanel = inputContainer.Parent as DockPanel;
-                if (parentPanel is not null)
-                {
-                    var idx = parentPanel.Children.IndexOf(inputContainer);
-                    parentPanel.Children.Insert(idx, _mentionPopup);
-                    DockPanel.SetDock(_mentionPopup, Dock.Bottom);
-                }
-            }
+            MentionHost.Children.Add(_mentionPopup);
         }
 
         _mentionPopup.ItemsSource = filtered.Select(Path.GetFileName).ToList();
@@ -3863,6 +3900,19 @@ public partial class AiChatPanel : UserControl
             return;
         }
 
+        List<AiChatReference> additions = _expandedTarget is null
+            ? []
+            : conversation.References.Where(reference => !_draftReferences.Contains(reference)).ToList();
+        foreach (AiChatReference reference in additions)
+        {
+            RemoveReference(reference);
+        }
+
+        if (_isExpanded)
+        {
+            SetExpanded(false);
+        }
+
         string? selectionContext = _pendingSelectionContext;
         if (editTarget is null)
         {
@@ -3872,6 +3922,13 @@ public partial class AiChatPanel : UserControl
         else
         {
             conversation = conversation.ForkBefore(editTarget, CreateConversationTitle(text));
+            foreach (AiChatReference reference in additions)
+            {
+                if (!conversation.References.Any(existing => AreSameReference(existing, reference)))
+                {
+                    conversation.References.Add(reference);
+                }
+            }
             selectionContext = editTarget.SelectionContext;
             _conversations.Insert(0, conversation);
             _activeConversation = conversation;
@@ -5121,21 +5178,32 @@ public partial class AiChatPanel : UserControl
     private void SetStreaming(bool streaming)
     {
         _isStreaming = streaming;
+        SetMessageEditingEnabled(!streaming);
+    }
+
+    private void SetMessageEditingEnabled(bool enabled)
+    {
         foreach (AiUserMessage row in MessagePanel.Children.OfType<AiUserMessage>())
         {
-            row.EditButton.IsEnabled = !streaming;
-            row.EditView.IsEnabled = !streaming;
+            row.EditButton.IsEnabled = enabled;
+            bool expanded = row.Editor == _originalEditor;
+            row.EditView.IsEnabled = enabled || expanded;
+            row.Editor.IsEnabled = row.EditActions.IsEnabled = !expanded;
+            row.ExpandButton.Content = expanded ? "↙" : "⛶";
+            row.ExpandButton.ToolTip = expanded ? "Collapse input" : "Expand input";
+            System.Windows.Automation.AutomationProperties.SetName(row.ExpandButton, expanded ? "Collapse" : "Expand");
         }
     }
 
-    private void AppendUserMessage(AiChatMessage message)
+    internal void AppendUserMessage(AiChatMessage message)
     {
         bool raw = IsRawTextModeEnabled();
         string text = GetDisplayedUserMessageContent(message.Content, message.RequestContent ?? message.Content, raw);
         UIElement body = raw
             ? CreateRawTranscriptEntry("User", text, FindBrush("AiChatUserForeground"))
             : CreateUserBubble(text);
-        AiUserMessage row = new(body, message.Content, edited => SendMessageAsync(message, edited));
+        AiUserMessage row = new(body, message.Content, edited => SendMessageAsync(message, edited),
+            editor => ExpandEdit(message, editor));
         row.EditButton.IsEnabled = !_isStreaming;
         MessagePanel.Children.Add(row);
         MessageScroller.ScrollToEnd();

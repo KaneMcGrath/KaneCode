@@ -116,6 +116,7 @@ public partial class MainWindow : Window
         _themeManager.ThemeChanged += OnApplicationThemeChanged;
         _viewModel.ThemeManager = _themeManager;
 
+        AiChatPanel.ExpansionChanged += SetChatExpanded;
         Loaded += OnLoaded;
         Closed += OnClosed;
         RegisterAiChatModes();
@@ -655,6 +656,16 @@ public partial class MainWindow : Window
     /// <summary>
     /// Configures the AI Chat panel with the active provider from the registry.
     /// </summary>
+    private void SetChatExpanded(bool expanded)
+    {
+        Grid source = expanded ? DockedChatHost : ExpandedChatHost;
+        Grid destination = expanded ? ExpandedChatHost : DockedChatHost;
+        source.Children.Remove(AiChatPanel);
+        destination.Children.Add(AiChatPanel);
+        DockManager.Visibility = expanded ? Visibility.Collapsed : Visibility.Visible;
+        ExpandedChatHost.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     private void ConfigureAiChatPanel()
     {
         IAiProvider? provider = _aiProviderRegistry.ActiveProvider;

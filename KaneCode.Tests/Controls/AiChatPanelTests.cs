@@ -51,6 +51,76 @@ public class AiChatPanelTests
     }
 
     [Fact]
+    public void OriginalMessageCanCollapseExpandedForkAndKeepBothDrafts()
+    {
+        Exception? failure = null;
+        Thread thread = new(() =>
+        {
+            try
+            {
+                AiChatPanel panel = new();
+                panel.InputBox.Text = "Draft";
+                panel.AppendUserMessage(new AiChatMessage(AiChatRole.User, "Original"));
+                AiUserMessage row = panel.MessagePanel.Children.OfType<AiUserMessage>().Single();
+                row.EditButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+                row.ExpandButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+                Assert.Equal("Send", panel.SendButton.Content);
+                Assert.True(row.ExpandButton.IsEnabled);
+                Assert.False(row.Editor.IsEnabled);
+                panel.InputBox.Text = "Revised";
+                row.ExpandButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+                Assert.Same(panel.ChatPane, panel.Composer.Parent);
+                Assert.True(row.Editor.IsEnabled);
+                Assert.Equal("Revised", row.Editor.Text);
+                Assert.Equal("Draft", panel.InputBox.Text);
+            }
+            catch (Exception exception)
+            {
+                failure = exception;
+            }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+        Assert.Null(failure);
+    }
+
+    [Fact]
+    public void ExpandedComposerKeepsDraftAndContextControlsTogether()
+    {
+        Exception? failure = null;
+        Thread thread = new(() =>
+        {
+            try
+            {
+                AiChatPanel panel = new();
+                panel.InputBox.Text = "Draft";
+                panel.ExpandButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+                Assert.Same(panel.ChatLayout, panel.Composer.Parent);
+                Assert.True(panel.Composer.IsAncestorOf(panel.AddReferenceButton));
+                Assert.True(panel.Composer.IsAncestorOf(panel.PasteImageButton));
+                panel.Measure(new Size(1200, 800));
+                panel.Arrange(new Rect(0, 0, 1200, 800));
+                Assert.True(panel.InputBox.ActualHeight > 650);
+                Assert.True(panel.ChatPane.TranslatePoint(new Point(), panel).X >= 400);
+                Assert.Equal("Draft", panel.InputBox.Text);
+                panel.InputBox.Clear();
+                panel.ExpandButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+                Assert.Same(panel.ChatPane, panel.Composer.Parent);
+                Assert.Empty(panel.InputBox.Text);
+            }
+            catch (Exception exception)
+            {
+                failure = exception;
+            }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+        Assert.Null(failure);
+    }
+
+    [Fact]
     public void InlineEditorSubmitsRevisedTextAndRejectsBlankInput()
     {
         Exception? failure = null;
@@ -63,7 +133,7 @@ public class AiChatPanelTests
                 {
                     submitted = text;
                     return Task.CompletedTask;
-                });
+                }, _ => { });
                 row.EditButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
                 Assert.Equal(Visibility.Visible, row.EditView.Visibility);
                 Assert.Equal("Original", row.Editor.Text);

@@ -40,13 +40,15 @@
                          SpellCheck.IsEnabled="True" Language="en-US"
                          ContextMenuOpening="Editor_ContextMenuOpening" PreviewKeyDown="Editor_PreviewKeyDown" />
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,5,0,0">
-                    <Button Content="⛶" ToolTip="Open expanded input window" AutomationProperties.Name="Expand"
+                    <Button x:Name="ExpandButton" Content="⛶" ToolTip="Expand input" AutomationProperties.Name="Expand"
                             Padding="5,1" Click="Expand_Click" />
-                    <Button Content="Cancel" Margin="5,0" Padding="6,2" Click="Cancel_Click" />
-                    <Button x:Name="ForkButton" Content="Send" Padding="6,2" Click="Fork_Click"
-                            ToolTip="Continue in a new conversation and keep the original in history"
-                            Foreground="{DynamicResource AiChatSendButtonForeground}"
-                            Background="{DynamicResource AiChatSendButtonBackground}" />
+                    <StackPanel x:Name="EditActions" Orientation="Horizontal">
+                        <Button Content="Cancel" Margin="5,0" Padding="6,2" Click="Cancel_Click" />
+                        <Button x:Name="ForkButton" Content="Send" Padding="6,2" Click="Fork_Click"
+                                ToolTip="Continue in a new conversation and keep the original in history"
+                                Foreground="{DynamicResource AiChatSendButtonForeground}"
+                                Background="{DynamicResource AiChatSendButtonBackground}" />
+                    </StackPanel>
                 </StackPanel>
             </StackPanel>
         </Border>
